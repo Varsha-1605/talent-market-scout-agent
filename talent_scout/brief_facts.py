@@ -281,13 +281,19 @@ def recommend_salary_band(state: dict) -> dict:
     band = choose_salary_band(state["market_stats"]["fetched_postings"]["pay"])
     currency = state["market_stats"]["currency"]
     if not band["available"]:
-        return {"status": "none", "low": None, "median": None, "high": None, "currency": currency, "disclosed": 0,
+        return {"status": "none", "display": "Not enough disclosed pay for a salary band.", "low": None, "median": None, "high": None, "currency": currency, "disclosed": 0,
                 "advertised_ranges": [], "confidence": None, "note": band["note"], "caveat": None}
     if band["advertised_ranges"]:
         status = "advertised"
+        display = advertised_pay_sentence(band["advertised_ranges"], currency)
     else:
         status = "indicative" if band["confidence"] == "Low" else "recommended"
-    return {"status": status, "low": band["low"], "median": band["median"], "high": band["high"], "currency": currency,
+        display = (
+            f"{format_money(band['low'], currency)} – {format_money(band['high'], currency)} a year "
+            f"(middle 50%; median {format_money(band['median'], currency)}), from "
+            f"{count_of(band['disclosed'], 'posting')} that {verb(band['disclosed'], 'discloses', 'disclose')} pay."
+        )
+    return {"status": status, "display": display, "low": band["low"], "median": band["median"], "high": band["high"], "currency": currency,
             "advertised_ranges": band["advertised_ranges"],
             "disclosed": band["disclosed"], "confidence": band["confidence"], "note": band["note"],
             "caveat": None if status == "advertised" else seniority_caveat(state)}

@@ -142,6 +142,7 @@ def test_one_or_two_disclosing_postings_show_their_own_pay(salaries, sentence):
         "lead_skills": recommend_lead_skills(state), "action_points": [],
     }))
     assert sentence in markdown and "middle 50%" not in markdown
+    assert band["display"] == sentence  # the web page shows this text
 
 
 def test_three_disclosing_postings_give_a_band():

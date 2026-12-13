@@ -2,10 +2,80 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Talent Market Scout</title>
+  <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-  <h1>Talent Market Scout</h1>
-  <p>The API is running. The web page comes in step 11. See <a href="/docs">/docs</a> for the endpoints.</p>
+  <header>
+    <h1>Talent Market Scout</h1>
+    <p>A market brief for one role and location, built from real job postings.</p>
+  </header>
+
+  <main>
+    <section class="card">
+      <h2>New brief</h2>
+      <form id="start-form">
+        <label>Role <input name="role" required maxlength="100" placeholder="Data Analyst"></label>
+        <label>Location <input name="location" maxlength="100" placeholder="Bangalore (or your saved location)"></label>
+        <label>Seniority
+          <select name="seniority">
+            <option value="">Not specified</option>
+            <option value="entry-level">Entry</option>
+            <option value="mid-level">Mid</option>
+            <option value="senior">Senior</option>
+          </select>
+        </label>
+        <label>Work mode
+          <select name="work_mode">
+            <option value="">Any</option>
+            <option value="remote">Remote</option>
+            <option value="hybrid">Hybrid</option>
+            <option value="on-site">On-site</option>
+          </select>
+        </label>
+        <label>Currency
+          <select name="currency">
+            <option value="">Saved or country default</option>
+            <option value="INR">INR</option>
+            <option value="USD">USD</option>
+          </select>
+        </label>
+        <label class="inline"><input type="checkbox" name="use_cache" checked> Use cache (job data up to 24 hours old)</label>
+        <button type="submit">Start</button>
+      </form>
+    </section>
+
+    <details class="card">
+      <summary>Saved preferences</summary>
+      <form id="preferences-form">
+        <label>Currency
+          <select name="currency">
+            <option value="">No preference</option>
+            <option value="INR">INR</option>
+            <option value="USD">USD</option>
+          </select>
+        </label>
+        <label>Default location <input name="location" maxlength="100"></label>
+        <label>Default seniority
+          <select name="seniority">
+            <option value="">No preference</option>
+            <option value="entry-level">Entry</option>
+            <option value="mid-level">Mid</option>
+            <option value="senior">Senior</option>
+          </select>
+        </label>
+        <button type="submit">Save preferences</button>
+        <span id="preferences-status" role="status"></span>
+      </form>
+    </details>
+
+    <p id="message" class="message" role="alert" hidden></p>
+    <section id="progress" class="card" hidden></section>
+    <section id="pause" class="card" hidden></section>
+    <article id="brief" class="card" hidden></article>
+  </main>
+
+  <script src="/static/app.js"></script>
 </body>
 </html>

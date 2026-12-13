@@ -8,6 +8,7 @@ from typing import Annotated
 
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
 from talent_scout.brief_markdown import write_brief_markdown
@@ -69,6 +70,7 @@ def create_app(storage=open_storage, make_graph=build_graph, make_limiter=RunLim
                 await app.state.runs.cancel_all()
 
     app = FastAPI(title="Talent Market Scout", lifespan=lifespan)
+    app.mount("/static", StaticFiles(directory=STATIC_FOLDER), name="static")
 
     @app.exception_handler(RunError)
     async def run_error(request: Request, error: RunError):

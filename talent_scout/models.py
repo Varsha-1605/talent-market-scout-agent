@@ -199,6 +199,7 @@ class JobTitleRecommendation(BaseModel):
 class SalaryBandRecommendation(BaseModel):
     # recommended: Medium/High; indicative: Low; advertised: too few for a band, so each posting's own range
     status: Literal["recommended", "indicative", "advertised", "none"]
+    display: str  # the band (or why there is none) in words, with the money already formatted
     low: float | None
     median: float | None
     high: float | None

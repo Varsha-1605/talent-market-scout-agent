@@ -25,7 +25,7 @@ from talent_scout.llm import get_structured_model
 from talent_scout.models import BriefDraft, MarketBrief
 from talent_scout.nodes import postings_needed
 from talent_scout.scoring import confidence_for, lowest_confidence
-from talent_scout.wording import count_of
+from talent_scout.wording import count_of, singular_basis
 
 OUTLOOK_RULE = (
     "Hard to fill = high demand and a wide pay spread; Favourable = low demand and a pay spread that is not wide; "
@@ -137,7 +137,7 @@ def tagged(text: str, used: list[dict]) -> dict:
         "text": text,
         "confidence": lowest_confidence([fact["confidence"] for fact in used]),
         "postings": used[0]["postings"],
-        "basis": used[0]["basis"],
+        "basis": singular_basis(used[0]["basis"]) if used[0]["postings"] == 1 else used[0]["basis"],
         "sources": sorted({fact["source"] for fact in used}),
         "fact_ids": [fact["id"] for fact in used],
     }

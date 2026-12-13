@@ -128,6 +128,14 @@ def test_cancelled_and_failed_runs_report_an_error():
         assert client.get("/api/health").json() == {"status": "ok", "storage": "memory"}
 
 
+def test_the_page_and_its_files_are_served():
+    with make_client() as client:
+        page = client.get("/")
+        assert "/static/app.js" in page.text and "/static/style.css" in page.text
+        assert client.get("/static/app.js").status_code == 200
+        assert client.get("/static/style.css").status_code == 200
+
+
 def test_unknown_id_is_404():
     with make_client() as client:
         assert client.get("/api/runs/nothing").status_code == 404

@@ -421,15 +421,15 @@ Added while building: `parse_pay_quote()` skips numbers followed by "years" or "
 - **Refresh:** `thread_id` and `user_id` live in localStorage, so a refresh picks up the run again.
 
 **Expected:**
-- [ ] "Engineer, Texas" in the browser: both pauses shown, answers and edits sent, and the brief shown
-- [ ] Refreshing at either pause shows the same pause again
-- [ ] Both downloads work
-- [ ] A saved currency preference shows up when the page reloads and applies to the next run
-- [ ] Rate-limit and failed runs show a readable message
+- [x] "Engineer, Texas" in the browser: both pauses shown, answers and edits sent, and the brief shown
+- [x] Refreshing at either pause shows the same pause again
+- [x] Both downloads work
+- [x] A saved currency preference shows up when the page reloads and applies to the next run
+- [x] Rate-limit and failed runs show a readable message
 
 **Summary:**
 - **Wanted:** a simple page that handles both pauses, shows progress and the brief, and doesn't lose a paused run.
-- **Got:**
+- **Got:** as wanted, checked in Chrome on a local server: Engineer, Texas went through both pauses (target 50), a refresh at each showed the same pause, days=abc was reported as not applied, both downloads answered, the saved USD preference survived a reload and was used by the run, and the unsupported-country and daily-limit messages were readable. The salary band's wording now comes from Python (salary_band.display). 153 unit tests pass.
 
 ---
 
