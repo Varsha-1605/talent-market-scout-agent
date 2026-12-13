@@ -396,15 +396,15 @@ Added while building: `parse_pay_quote()` skips numbers followed by "years" or "
 - **`run_server.py`.**
 
 **Expected:**
-- [ ] API tests (memory mode, with a fake graph): start, then status, then answers, then plan, then done; the downloads return JSON and Markdown
-- [ ] API test: the 6th run from one IP on the same day gets HTTP 429 with a clear message
-- [ ] API test: preferences save and load
-- [ ] `GET /api/runs/{id}` for an unknown id returns 404, not a crash
-- [ ] After a server restart (Postgres mode), a paused run's status still shows its questions or plan
+- [x] API tests (memory mode, with a fake graph): start, then status, then answers, then plan, then done; the downloads return JSON and Markdown
+- [x] API test: the 6th run from one IP on the same day gets HTTP 429 with a clear message
+- [x] API test: preferences save and load
+- [x] `GET /api/runs/{id}` for an unknown id returns 404, not a crash
+- [x] After a server restart (Postgres mode), a paused run's status still shows its questions or plan
 
 **Summary:**
 - **Wanted:** an API that runs the graph in the background, reports progress and pauses, resumes the same thread and protects the budget.
-- **Got:**
+- **Got:** as wanted. 8 API tests pass on a fake graph with both real pauses (152 unit tests in all). On Neon, a Bangalore run paused at the plan, the server was restarted, the pause was still shown, and the run finished with both downloads (target 50). Role, location and answers have length limits, because the page is public.
 
 ---
 
@@ -495,6 +495,7 @@ Added while building: `parse_pay_quote()` skips numbers followed by "years" or "
 - Hourly and monthly pay are detected by cut-offs per currency (`salary.PERIOD_CUTOFFS`), so edge values can be misread (e.g. a part-time annual salary of $9,000 would be read as monthly).
 - In India few postings disclose pay through Adzuna (about 6%). Pay written in the posting text adds some, but Adzuna's descriptions are cut at about 500 characters, so pay written further down an ad is missed.
 - Only paused runs survive a restart. A run cut off in the middle of a step is lost.
+- The web status's list of finished steps is kept in memory, so after a restart it starts empty.
 - There are no logins. Preferences are tied to a browser id in localStorage, or `--user-id` in the CLI.
 - The per-IP limit uses the connecting IP. Behind a proxy or a shared network, users share one limit.
 - LLM and Adzuna calls are checked by live runs, not by mocked tests (except the Adzuna client's retry and cache tests).

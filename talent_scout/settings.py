@@ -21,6 +21,10 @@ USE_CACHE = os.getenv("USE_CACHE", "true").strip().lower() in ("1", "true", "yes
 
 DATABASE_URL = os.getenv("DATABASE_URL", "").strip()  # blank or whitespace: memory mode
 
+# Daily limits on runs started from the web page, to protect the API budget.
+MAX_RUNS_PER_IP_PER_DAY = int(os.getenv("MAX_RUNS_PER_IP_PER_DAY") or "5")
+MAX_RUNS_PER_DAY = int(os.getenv("MAX_RUNS_PER_DAY") or "40")
+
 # Countries the Adzuna jobs API covers: two-letter code -> name.
 ADZUNA_COUNTRIES = {
     "at": "Austria",
