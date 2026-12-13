@@ -77,6 +77,59 @@ class SearchPlan(BaseModel):
     target_postings: int = Field(ge=10, le=500, description="How many postings to aim for (10 to 500).")
 
 
+class StatedPay(BaseModel):
+    """Pay explicitly written in a posting's text. Python checks pay_quote against the posting and parses it."""
+
+    min: float | None = Field(description="Lowest amount as written, or null.")
+    max: float | None = Field(description="Highest amount as written, or null.")
+    period: Literal["year", "month", "hour", "unknown"] = Field(description="Pay period stated in the text.")
+    currency: str | None = Field(description="Three-letter currency code if stated or obvious (e.g. INR for LPA), else null.")
+    pay_quote: str = Field(description="The exact words from the posting that state the pay, copied character for character.")
+
+
+class PostingAnalysis(BaseModel):
+    """What the fast model reads from one posting."""
+
+    posting_id: str = Field(description="The posting's id exactly as given.")
+    skills: list[str] = Field(
+        description="Skills, tools, technologies, methods and certifications the posting asks for, using their common "
+        "canonical names (e.g. 'PostgreSQL', 'Microsoft Excel', 'Power BI'). Each skill once. Empty if none."
+    )
+    work_mode: Literal["remote", "hybrid", "on-site", "unknown"] = Field(
+        description="Only if the posting says so; otherwise unknown."
+    )
+    seniority: Literal["entry", "mid", "senior", "unknown"] = Field(
+        description="From the title or years of experience: entry (0-2 years, junior, graduate), mid (3-5 years), "
+        "senior (6+ years, senior, lead, principal); unknown if not stated."
+    )
+    stated_pay: StatedPay | None = Field(description="Only if pay is explicitly written in the text; otherwise null.")
+
+
+class BatchAnalysis(BaseModel):
+    """The fast model's answer for one batch of postings: one entry per posting."""
+
+    postings: list[PostingAnalysis]
+
+
+class SkillGroupMember(BaseModel):
+    name: str = Field(description="A name from the list, copied exactly.")
+    relation: Literal["spelling", "abbreviation", "full_name", "version", "part_of", "related"] = Field(
+        description="How this name relates to the display name. part_of: a tool, product or specialism inside it. "
+        "related: a different skill in the same area."
+    )
+
+
+class SkillGroup(BaseModel):
+    display_name: str = Field(description="The name to report, copied exactly from the list.")
+    members: list[SkillGroupMember] = Field(description="The other names from the list in this group.")
+
+
+class SkillGroups(BaseModel):
+    """Spelling variants and synonyms grouped under one name. Python checks every group."""
+
+    groups: list[SkillGroup] = Field(description="Only groups of 2 or more names that mean the same skill.")
+
+
 class PlanReview(BaseModel):
     """What the user sends back at the plan pause (pause 2).
 

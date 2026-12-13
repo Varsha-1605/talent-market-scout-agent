@@ -4,6 +4,7 @@ from langgraph.checkpoint.memory import MemorySaver
 from langgraph.graph import END, START, StateGraph
 
 from talent_scout.nodes import (
+    analyse_batch,
     ask_clarifying_questions,
     broaden_search,
     check_request,
@@ -11,12 +12,14 @@ from talent_scout.nodes import (
     fetch_postings,
     finish_with_error,
     load_preferences,
+    merge_batch_results,
     plan_search,
     review_plan,
     route_after_check,
     route_after_clarify,
     route_after_fetch,
     route_after_review,
+    send_batches,
 )
 from talent_scout.state import AgentState
 
@@ -33,6 +36,8 @@ def build_graph(checkpointer=None, store=None):
     graph.add_node("fetch_postings", fetch_postings)
     graph.add_node("broaden_search", broaden_search)
     graph.add_node("compute_market_stats", compute_market_stats)
+    graph.add_node("analyse_batch", analyse_batch)
+    graph.add_node("merge_batch_results", merge_batch_results)
     graph.add_node("finish_with_error", finish_with_error)
 
     graph.add_edge(START, "load_preferences")
@@ -60,7 +65,9 @@ def build_graph(checkpointer=None, store=None):
         },
     )
     graph.add_edge("broaden_search", "fetch_postings")
-    graph.add_edge("compute_market_stats", END)
+    graph.add_conditional_edges("compute_market_stats", send_batches, ["analyse_batch"])
+    graph.add_edge("analyse_batch", "merge_batch_results")
+    graph.add_edge("merge_batch_results", END)
     graph.add_edge("finish_with_error", END)
 
     return graph.compile(checkpointer=checkpointer or MemorySaver(), store=store)

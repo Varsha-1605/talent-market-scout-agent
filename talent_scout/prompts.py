@@ -67,7 +67,39 @@ You get the current plan, how many relevant postings it found, and which broaden
   Never go from a city straight to the whole country.
 Keep the country code and target_postings unchanged. Never add neighbouring jobs or seniority levels."""
 
-FETCH_POSTINGS ="""You fetch job postings for an approved search plan by calling the search_jobs tool.
+ANALYSE_BATCH = """You read job postings and extract facts from each one. Return one entry for EVERY posting, using its id.
+
+For each posting:
+- skills: the skills, tools, technologies, methods and certifications it asks for. Use common canonical names
+  ("PostgreSQL" not "Postgres", "Microsoft Excel" not "MS Excel"). Each skill once. Empty list if none are named.
+- work_mode: remote, hybrid or on-site only if the posting says so; otherwise unknown.
+- seniority: entry (0-2 years, junior, graduate), mid (3-5 years), senior (6+ years, senior, lead, principal);
+  unknown if neither the title nor the text says.
+- stated_pay: only if an amount of pay is explicitly written in the title or description. pay_quote must be the
+  exact words that state the pay, copied character for character (e.g. "CTC 6-10 LPA", "$45/hr"), and nothing
+  else (not the years of experience). If no pay is written, stated_pay is null. Never estimate or guess pay.
+
+Use only what is written. The descriptions are short extracts, so many fields will be unknown or empty."""
+
+GROUP_SKILLS = """You get a list of skill names taken from job postings, for any kind of job.
+Group names that mean the SAME skill: spelling variants, abbreviations and synonyms
+(e.g. "Postgres", "postgresql", "PostgreSQL" -> PostgreSQL).
+
+Rules:
+- Merge two names only if they are the exact same skill written differently: a spelling, punctuation, plural,
+  abbreviation, full-name or version-number variant. A recruiter would treat them as one line on a CV.
+- Never merge different skills, even closely related ones (e.g. Java and JavaScript stay separate).
+  A tool, method, specialism or certification is never merged into the broader field or product it belongs to.
+  Different products or services from the same company or family are different skills.
+- For each member, give its relation to the display name honestly. If it is part_of or related, it is a
+  different skill: better to leave it out of the group.
+- When unsure, leave the names separate.
+- Copy every name exactly as it appears in the list. Never invent a name or a skill.
+- display_name must be one of the names in its group, usually the most standard spelling.
+- Each name may appear in at most one group.
+- Only return groups of 2 or more names. Names that have no variant in the list are simply left out."""
+
+FETCH_POSTINGS = """You fetch job postings for an approved search plan by calling the search_jobs tool.
 Do not answer in text: only make tool calls.
 
 Call search_jobs once for each title variant in the plan, with the plan's location, country code and max_days_old.

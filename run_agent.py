@@ -146,6 +146,14 @@ async def main() -> None:
     if state.get("market_stats"):
         print("\n--- Market stats (computed in Python) ---")
         print(json.dumps(state["market_stats"], indent=2, ensure_ascii=False))
+    if state.get("skill_counts") is not None:
+        print("\n--- Posting analysis (parallel batches, merged in Python) ---")
+        for skill in state["skill_counts"]:
+            print(f"  {skill['skill']}: {skill['postings']} postings ({skill['share']:.0%})")
+        print(f"Work mode: {json.dumps(state['work_mode_shares'])}")
+        print(f"Seniority: {json.dumps(state['seniority_shares'])}")
+        print(f"Requested seniority matches: {state.get('requested_seniority_matches')}")
+        print(f"Requested work mode matches: {state.get('requested_work_mode_matches')}")
     for posting in postings[:5]:
         print(f"  - {posting['title']} | {posting['company']} | {posting['location']}")
 

@@ -5,16 +5,38 @@ import json
 import math
 
 from langchain_core.messages import HumanMessage, SystemMessage
-from langgraph.types import interrupt
+from langgraph.types import Send, interrupt
 
 from talent_scout import prompts
 from talent_scout.exchange_rates import get_rate
 from talent_scout.llm import get_chat_model, get_structured_model
 from talent_scout.market_stats import compute_recency, compute_salary_stats, convert_histogram, top_employers
-from talent_scout.models import ClarifiedRequest, PlanReview, RequestCheck, SearchPlan
+from talent_scout.models import (
+    BatchAnalysis,
+    ClarifiedRequest,
+    PlanReview,
+    RequestCheck,
+    SearchPlan,
+    SkillGroups,
+)
 from talent_scout.plan_edits import apply_plan_edits
 from talent_scout.postings import dedupe_postings, is_relevant
-from talent_scout.salary import LOCAL_CURRENCY, default_currency, normalise_salary
+from talent_scout.salary import (
+    LOCAL_CURRENCY,
+    PERIOD_CUTOFFS,
+    default_currency,
+    normalise_salary,
+    parse_pay_quote,
+    quote_appears_in_posting,
+)
+from talent_scout.skills import (
+    check_skill_groups,
+    count_shares,
+    count_skills,
+    names_by_key,
+    requested_matches,
+    seniority_level,
+)
 from talent_scout.settings import (
     ADZUNA_COUNTRIES,
     MAX_ADZUNA_CALLS_PER_RUN,
@@ -324,16 +346,15 @@ async def compute_market_stats(state: dict) -> dict:
     rate_info = await get_rate(local_currency, currency)
 
     postings = state["postings"]
-    salaries = [normalise_salary(posting, local_currency, rate_info["rate"]) for posting in postings]
-    pay = compute_salary_stats(salaries)
     market_stats = {
         "currency": currency,
         "period": "annual",
+        "local_currency": local_currency,
         "exchange_rate": rate_info,
         "fetched_postings": {
             "count": len(postings),
             "area": state.get("data_area"),
-            "pay": pay,
+            "pay": None,  # filled in by merge_batch_results, after pay written in posting text is read
             "recency": compute_recency(postings),
             "top_employers": top_employers(postings),
         },
@@ -349,13 +370,158 @@ async def compute_market_stats(state: dict) -> dict:
             f"Exchange rate: 1 {local_currency} = {rate_info['rate']:.6g} {currency} "
             f"({rate_info['source']}, {rate_info['date']})."
         )
+    return {"currency": currency, "currency_source": currency_source, "market_stats": market_stats, "notes": notes}
+
+
+BATCH_SIZE = 50
+
+
+def send_batches(state: dict) -> list[Send]:
+    """Fan-out: one Send per 50 postings, so analyse_batch runs on every batch in parallel."""
+    postings = state["postings"]
+    return [
+        Send(
+            "analyse_batch",
+            {
+                "batch_number": start // BATCH_SIZE + 1,
+                "postings": [
+                    {"id": p["id"], "title": p["title"], "description": p["description"]}
+                    for p in postings[start : start + BATCH_SIZE]
+                ],
+            },
+        )
+        for start in range(0, len(postings), BATCH_SIZE)
+    ]
+
+
+async def analyse_batch(batch: dict) -> dict:
+    """One batch (runs in parallel with the others): the fast model reads skills, work mode,
+    seniority and any written pay from each posting. A failed batch is reported, not raised."""
+    model = get_structured_model(BatchAnalysis, use_fast_model=True)
+    try:
+        result: BatchAnalysis = await model.ainvoke(
+            [SystemMessage(prompts.ANALYSE_BATCH), HumanMessage(json.dumps(batch["postings"], ensure_ascii=False))]
+        )
+    except Exception as error:  # the run goes on without this batch
+        return {"batch_results": [{"batch_number": batch["batch_number"], "analyses": [], "error": str(error)[:300]}]}
+    ids_in_batch = {posting["id"] for posting in batch["postings"]}
+    analyses = [entry.model_dump() for entry in result.postings if entry.posting_id in ids_in_batch]
+    return {"batch_results": [{"batch_number": batch["batch_number"], "analyses": analyses, "error": None}]}
+
+
+async def merge_batch_results(state: dict) -> dict:
+    """Merge all batches (collected by the batch_results reducer) and compute, in Python:
+    skill counts, work-mode and seniority shares, requested matches, and the pay stats
+    (Adzuna pay plus pay written in the posting text, when its quote checks out)."""
+    analyses = {}
+    notes = []
+    for batch in sorted(state.get("batch_results", []), key=lambda batch: batch["batch_number"]):
+        if batch["error"]:
+            notes.append(f"Batch {batch['batch_number']} could not be analysed and was skipped: {batch['error']}")
+        for entry in batch["analyses"]:
+            analyses.setdefault(entry["posting_id"], entry)
+
+    postings = state["postings"]
+    analysed = [analyses[p["id"]] for p in postings if p["id"] in analyses]
+    work_modes = [entry["work_mode"] for entry in analysed]
+    seniorities = [entry["seniority"] for entry in analysed]
+    request = state["request"]
+
+    skills_per_posting = [entry["skills"] for entry in analysed]
+    display_for_key, skill_notes = await group_skill_names(skills_per_posting)
+    notes.extend(skill_notes)
+
+    pay, text_pay_accepted, text_pay_rejected = await compute_pay_with_posting_text(state, analyses)
+    market_stats = dict(state["market_stats"])
+    market_stats["fetched_postings"] = {**market_stats["fetched_postings"], "pay": pay}
+
+    notes.append(f"Analysed {len(analysed)} of {len(postings)} postings in {len(state.get('batch_results', []))} parallel batches.")
     notes.append(
         f"Pay: {pay['disclosed']} of {pay['postings']} postings disclose usable pay "
-        f"({pay['hourly_converted']} hourly and {pay['monthly_converted']} monthly figures converted to annual); "
+        f"({pay['disclosed_from_text']} of them from pay written in the posting text); "
+        f"{pay['hourly_converted']} hourly and {pay['monthly_converted']} monthly figures converted to annual; "
         f"left out: {pay['excluded_predicted']} Adzuna estimates, {pay['excluded_missing']} with no salary, "
         f"{pay['excluded_implausible']} implausible."
     )
-    return {"currency": currency, "currency_source": currency_source, "market_stats": market_stats, "notes": notes}
+    if text_pay_accepted or text_pay_rejected:
+        notes.append(
+            f"Pay written in posting text: {text_pay_accepted} quote(s) accepted (found word for word in the posting), "
+            f"{text_pay_rejected} rejected (not found in the posting, or unreadable)."
+        )
+    return {
+        "market_stats": market_stats,
+        "skill_counts": count_skills(skills_per_posting, display_for_key),
+        "work_mode_shares": count_shares(work_modes),
+        "seniority_shares": count_shares(seniorities),
+        "requested_seniority_matches": requested_matches(seniorities, seniority_level(state.get("seniority"))),
+        "requested_work_mode_matches": requested_matches(work_modes, request.get("work_mode")),
+        "notes": notes,
+    }
+
+
+async def group_skill_names(skills_per_posting: list[list[str]]) -> tuple[dict[str, str], list[str]]:
+    """Decide one display name per skill: Python matching keys first, then the fast model groups
+    synonyms, and Python checks its groups. Returns (matching key -> display name, notes)."""
+    by_key = names_by_key(skills_per_posting)  # e.g. "nodejs" -> "Node.js"
+    names = sorted(by_key.values())
+    notes = []
+    if len(names) < 2:
+        return by_key, notes
+    try:
+        model = get_structured_model(SkillGroups, use_fast_model=True)
+        result: SkillGroups = await model.ainvoke(
+            [SystemMessage(prompts.GROUP_SKILLS), HumanMessage(json.dumps(names, ensure_ascii=False))]
+        )
+    except Exception as error:
+        notes.append(f"Skill grouping by the model failed, so only spelling-based matching was used: {str(error)[:200]}")
+        return by_key, notes
+    display_for, problems = check_skill_groups(names, [group.model_dump() for group in result.groups])
+    merges = [f"{name} → {display}" for name, display in sorted(display_for.items()) if name != display]
+    notes.append(
+        f"Skill names: {len(names)} distinct names; {len(merges)} merged as variants or synonyms"
+        + (f": {', '.join(merges)}." if merges else ".")
+    )
+    if problems:
+        notes.append(
+            f"Skill grouping checks ({len(problems)}): " + "; ".join(problems[:8]) + ("; ..." if len(problems) > 8 else "")
+        )
+    return {key: display_for[name] for key, name in by_key.items()}, notes
+
+
+async def compute_pay_with_posting_text(state: dict, analyses: dict) -> tuple[dict, int, int]:
+    """Pay stats over all postings. Adzuna's real pay comes first; for a posting without it,
+    pay written in its text is used only if the quote is found word for word and Python can parse it.
+
+    Returns (pay stats, quotes accepted, quotes rejected).
+    """
+    market_stats = state["market_stats"]
+    currency = market_stats["currency"]
+    local_currency = market_stats["local_currency"]
+    rates = {local_currency: market_stats["exchange_rate"]["rate"]}
+    salaries = []
+    accepted = rejected = 0
+    for posting in state["postings"]:
+        has_real_adzuna_pay = (posting.get("salary_min") or posting.get("salary_max")) and not posting.get("salary_is_predicted")
+        stated = (analyses.get(posting["id"]) or {}).get("stated_pay")
+        if has_real_adzuna_pay or not stated:
+            salaries.append(normalise_salary(posting, local_currency, rates[local_currency]))
+            continue
+
+        parsed = parse_pay_quote(stated["pay_quote"]) if quote_appears_in_posting(stated["pay_quote"], posting) else None
+        quote_currency = (parsed or {}).get("currency") or stated.get("currency") or local_currency
+        if not parsed or quote_currency not in PERIOD_CUTOFFS:
+            rejected += 1
+            salaries.append(normalise_salary(posting, local_currency, rates[local_currency]))
+            continue
+        if quote_currency not in rates:
+            rates[quote_currency] = (await get_rate(quote_currency, currency))["rate"]
+        period = parsed["period"] or (stated["period"] if stated["period"] != "unknown" else None)
+        text_pay = {"salary_min": parsed["min"], "salary_max": parsed["max"], "salary_period": period}
+        salary = normalise_salary(text_pay, quote_currency, rates[quote_currency])
+        salary["source"] = "posting text"
+        accepted += 1
+        salaries.append(salary)
+    return compute_salary_stats(salaries), accepted, rejected
 
 
 MIN_RELEVANT_POSTINGS = 30  # fewer than this after a fetch -> broaden the search

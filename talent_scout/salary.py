@@ -1,5 +1,7 @@
 """Turning each posting's salary into one annual figure in the brief's currency, or excluding it with a reason."""
 
+import re
+
 # The currency Adzuna reports salaries in, per country.
 LOCAL_CURRENCY = {
     "in": "INR", "us": "USD", "gb": "GBP", "au": "AUD", "br": "BRL", "ca": "CAD", "ch": "CHF", "mx": "MXN",
@@ -30,6 +32,58 @@ PERIOD_CUTOFFS = {
 }
 
 
+PERIOD_FACTORS = {"year": 1, "month": MONTHS_PER_YEAR, "hour": HOURS_PER_YEAR}
+
+# Words in a pay quote that give its unit, period or currency.
+UNIT_MULTIPLIERS = {"k": 1_000, "l": 100_000, "lakh": 100_000, "lakhs": 100_000, "lac": 100_000, "lacs": 100_000,
+                    "lpa": 100_000, "cr": 10_000_000, "crore": 10_000_000, "crores": 10_000_000,
+                    "m": 1_000_000, "mn": 1_000_000, "million": 1_000_000}
+PERIOD_WORDS = {
+    "year": ("lpa", "per annum", "p.a", "annum", "annual", "a year", "per year", "/year", "/yr", "yearly", "ctc"),
+    "month": ("per month", "a month", "/month", "/mo", "monthly", " pm", "p.m"),
+    "hour": ("per hour", "an hour", "/hour", "/hr", "hourly", " ph", "p/h"),
+}
+CURRENCY_SIGNS = {"₹": "INR", "rs": "INR", "inr": "INR", "lpa": "INR", "lakh": "INR", "lac": "INR", "crore": "INR",
+                  "$": "USD", "usd": "USD", "£": "GBP", "gbp": "GBP", "€": "EUR", "eur": "EUR"}
+EXPERIENCE_AFTER_NUMBER = re.compile(r"\s*\+?\s*(years?|yrs?)\b")
+NUMBER_WITH_UNIT = re.compile(r"(\d[\d,]*(?:\.\d+)?)\s*(lakhs?|lacs?|lpa|crores?|cr|million|mn|k|l|m)?\b", re.IGNORECASE)
+
+
+def parse_pay_quote(quote: str) -> dict | None:
+    """Read min, max, period and currency from pay text such as "CTC 6-10 LPA" or "$45/hr".
+
+    A unit written once applies to the whole range ("6-10 LPA" -> 6 lakh to 10 lakh).
+    Returns None if the text holds no number.
+    """
+    text = quote.lower()
+    matches = [
+        (match.group(1), match.group(2) or "")
+        for match in NUMBER_WITH_UNIT.finditer(text)
+        if not EXPERIENCE_AFTER_NUMBER.match(text, match.end())  # skip "3+ years", "5 yrs"
+    ]
+    if not matches:
+        return None
+    units = [unit.lower() for _, unit in matches if unit]
+    shared_unit = units[-1] if units else ""
+    amounts = []
+    for number, unit in matches[:2]:
+        multiplier = UNIT_MULTIPLIERS.get((unit or shared_unit).lower(), 1)
+        amounts.append(float(number.replace(",", "")) * multiplier)
+
+    period = next((name for name, words in PERIOD_WORDS.items() if any(word in text for word in words)), None)
+    currency = next((code for sign, code in CURRENCY_SIGNS.items() if sign in text), None)
+    return {"min": min(amounts), "max": max(amounts), "period": period, "currency": currency}
+
+
+def quote_appears_in_posting(quote: str, posting: dict) -> bool:
+    """True if the quote is found word for word in the posting's title or description (case and spacing ignored)."""
+    def flatten(text: str) -> str:
+        return " ".join(text.lower().split())
+
+    wanted = flatten(quote)
+    return bool(wanted) and (wanted in flatten(posting.get("title", "")) or wanted in flatten(posting.get("description", "")))
+
+
 def default_currency(country_code: str) -> str:
     """India -> INR; every other country -> USD."""
     return "INR" if country_code == "in" else "USD"
@@ -38,6 +92,8 @@ def default_currency(country_code: str) -> str:
 def normalise_salary(posting: dict, local_currency: str, rate: float) -> dict:
     """One posting's pay as an annual amount in the brief's currency.
 
+    `posting` has salary_min, salary_max and, when the period is known (pay from the posting text),
+    salary_period ("year", "month" or "hour"). Without a period, the cut-offs decide.
     Returns {"annual": float | None, "status": ...}. Status is one of:
     annual, hourly_converted, monthly_converted (used in pay stats), or
     predicted, missing, implausible (left out of pay stats).
@@ -52,10 +108,16 @@ def normalise_salary(posting: dict, local_currency: str, rate: float) -> dict:
     midpoint = sum(amounts) / len(amounts)
 
     hourly_below, monthly_below, implausible_above = PERIOD_CUTOFFS[local_currency]
-    if midpoint < 1 or midpoint > implausible_above:
+    period = posting.get("salary_period")
+    if period not in PERIOD_FACTORS:
+        if midpoint < hourly_below:
+            period = "hour"
+        elif midpoint < monthly_below:
+            period = "month"
+        else:
+            period = "year"
+    annual_local = midpoint * PERIOD_FACTORS[period]
+    if annual_local < 1 or annual_local > implausible_above:
         return {"annual": None, "status": "implausible"}
-    if midpoint < hourly_below:
-        return {"annual": midpoint * HOURS_PER_YEAR * rate, "status": "hourly_converted"}
-    if midpoint < monthly_below:
-        return {"annual": midpoint * MONTHS_PER_YEAR * rate, "status": "monthly_converted"}
-    return {"annual": midpoint * rate, "status": "annual"}
+    status = {"year": "annual", "month": "monthly_converted", "hour": "hourly_converted"}[period]
+    return {"annual": annual_local * rate, "status": status}

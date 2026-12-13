@@ -218,23 +218,40 @@ Retries don't count against the run budget; they're counted separately.
   - its skills
   - `work_mode`: remote, hybrid, on-site or unknown
   - `seniority`: entry, mid, senior or unknown
-- **`skills.py`:** `SKILL_ALIASES` (for example Postgres/PostgreSQL, JS/JavaScript, MS Excel/Excel), `normalise_skill_name()` and `count_skills()` (once per posting).
+- **Skill names (no hand-written alias list, so it works for any role):**
+  - Python first gives each name a matching key (`skill_key()`: lower case, no spaces or punctuation; `+` and `#` kept so C++ and C# differ). Names with the same key become one, shown in their most common spelling.
+  - Then one gpt-4o-mini call (`SkillGroups`) gets the unique names of this run and groups spelling variants and synonyms under one display name. For each member it states the relation to the display name: spelling, abbreviation, full_name, version, part_of or related.
+  - `check_skill_groups()` in Python: a display name that isn't one of the input names is rejected; unknown members are ignored; members marked part_of or related are not merged; a name placed in two groups stays separate; names left out stay as their own skill. If the call fails, only the Python keys are used, and this is noted.
+  - `count_skills()` then counts each skill once per posting. The run notes list every merge and every rejected one.
+- **Pay written in the posting text:** the same gpt-4o-mini call also returns `stated_pay` for each posting, only when pay is explicitly written. It has min, max, period (year/month/hour/unknown), currency, and `pay_quote`, the exact text it came from (e.g. "CTC 6-10 LPA"); otherwise null.
+  - Python accepts it only if `pay_quote` appears word for word in that posting's title or description (case and extra spaces ignored), and only for postings without real (non-predicted) Adzuna pay.
+  - Python then parses the quote itself with `parse_pay_quote()` in `salary.py`, handling LPA, lakh, crore, k and ranges, and normalises it with `normalise_salary()`. The numbers come from the quoted text, not from the model.
+  - Pay stats count it as disclosed pay with source "posting text". The run notes show how many postings got pay this way and how many quotes were rejected.
 - `batch_results` reducer (`operator.add`) and the `merge_batch_results` node. In Python, it works out:
   - `skill_counts`
   - `work_mode_shares` and `seniority_shares`: count and share of postings per value, including unknown
   - if the request named a seniority or work mode, how many postings match it (`requested_seniority_matches`, `requested_work_mode_matches`)
+  - the pay stats (moved here from `compute_market_stats`), so pay from the posting text is included. The salary band in step 8 uses these stats.
+- New graph order: `compute_market_stats` (currency, rate, recency, employers, market-wide data) → `send_batches` → `analyse_batch` × N → `merge_batch_results` (skills, shares, pay).
 
 **Expected:**
-- [ ] Unit test: `send_batches` makes 5 `Send`s for 230 postings and 1 for 30
-- [ ] Unit test: "Postgres", "postgresql" and "PostgreSQL" in one posting count once, as "PostgreSQL"
-- [ ] Unit test: `count_shares()` on a known list gives the right counts and shares for work mode and seniority, including unknown
-- [ ] Unit test: the requested-match count is right when a seniority or work mode was given, and empty when not
-- [ ] A live run with more than 200 postings runs batches in parallel. `skill_counts` holds the top 15 with posting counts, and the work-mode and seniority shares are filled in.
-- [ ] A batch that fails is skipped and noted; the run continues
+- [x] Unit test: `send_batches` makes 5 `Send`s for 230 postings and 1 for 30
+- [x] Unit test (fixed `SkillGroups` result): "Postgres", "postgresql" and "PostgreSQL" in one posting count once, as "PostgreSQL"
+- [x] Unit test: an invented display name is rejected; an unmapped name stays separate; a part_of or related member is not merged; a name in two groups stays separate
+- [x] **Live skill check:** Texas top 15 skills have no duplicates, and the run notes list the merges and the rejected ones
+- [x] Unit test: `count_shares()` on a known list gives the right counts and shares for work mode and seniority, including unknown
+- [x] Unit test: the requested-match count is right when a seniority or work mode was given, and empty when not
+- [x] Unit test: a pay quote that appears in the posting is accepted; one that doesn't appear is rejected; text pay is ignored when the posting has real Adzuna pay
+- [x] Unit test: `parse_pay_quote("6-10 LPA")` gives ₹6–10 lakh a year (600,000 to 1,000,000, period year, INR); plus "₹50,000 per month", "$80k-$100k" and "$45/hr"
+- [x] A live run with more than 200 postings runs batches in parallel. `skill_counts` holds the top 15 with posting counts, and the work-mode and seniority shares are filled in.
+- [x] A batch that fails is skipped and noted; the run continues
+- [x] **Live pay check:** Bangalore's disclosed-pay count before (Adzuna only: 6 of 102) and after (with posting text), and the run notes show the accepted and rejected quotes
+
+Added while building: `parse_pay_quote()` skips numbers followed by "years" or "yrs", so "3+ years, 8 LPA" reads as ₹8 lakh, not ₹3 lakh.
 
 **Summary:**
-- **Wanted:** skills, work mode and seniority pulled from every posting in parallel batches, merged and counted once per posting.
-- **Got:**
+- **Wanted:** skills, work mode, seniority and written pay pulled from every posting in parallel batches, merged and counted once per posting, with written pay accepted only when its quote is found in the posting.
+- **Got:** as wanted. Texas: 500 postings in 10 parallel batches; 16 text pay quotes accepted and 1 rejected (disclosed pay 89 → 105); 17 postings match the requested mid seniority. Bangalore: disclosed pay 6 → 7 of 102. Skill shares are low because Adzuna's 500-character extracts rarely name skills (SQL is written in only 6 of 102 Bangalore extracts). Skill grouping: without the relation field, gpt-4o-mini merged C into C# and React into JavaScript; with it, Texas had 12 real merges (e.g. RESTful APIs → REST API, CSS3 → CSS), Python kept 6 wrong ones apart (e.g. Amazon S3 from Amazon ECS), and the top 15 have no duplicates. 68 unit tests pass.
 
 ---
 
@@ -434,11 +451,12 @@ Retries don't count against the run budget; they're counted separately.
 
 ## Known limitations
 
-- Skills come from Adzuna's short descriptions (about 500 characters). The full ads aren't scraped.
+- Skills come from Adzuna's short descriptions (cut at exactly 500 characters, often mostly company introduction). The full ads aren't scraped. So skill shares are low: in Bangalore, "SQL" is written in only 6 of 102 Data Analyst extracts. Skill insights therefore show which skills appear, with Low or Medium confidence, not how common they really are.
+- Skill grouping by gpt-4o-mini is checked by Python but not perfect: a borderline merge can still pass when the model calls it a version (e.g. VB.NET → .NET in Texas). Every merge is listed in the run notes, so it can be seen.
 - The outlook is based on demand only. There's no free, legal source of talent supply.
 - Relevance is a title-word match, so it can let through odd titles or miss unusual ones.
 - Hourly and monthly pay are detected by cut-offs per currency (`salary.PERIOD_CUTOFFS`), so edge values can be misread (e.g. a part-time annual salary of $9,000 would be read as monthly).
-- In India few postings disclose pay (about 6%), so INR pay figures usually rest on a handful of postings and are tagged Low.
+- In India few postings disclose pay through Adzuna (about 6%). Pay written in the posting text adds some, but Adzuna's descriptions are cut at about 500 characters, so pay written further down an ad is missed.
 - Only paused runs survive a restart. A run cut off in the middle of a step is lost.
 - There are no logins. Preferences are tied to a browser id in localStorage, or `--user-id` in the CLI.
 - The per-IP limit uses the connecting IP. Behind a proxy or a shared network, users share one limit.

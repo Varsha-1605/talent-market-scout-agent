@@ -17,6 +17,9 @@ def compute_salary_stats(salaries: list[dict]) -> dict:
     stats = {
         "postings": len(salaries),
         "disclosed": len(amounts),
+        "disclosed_from_text": sum(
+            1 for salary in salaries if salary["status"] in USED_STATUSES and salary.get("source") == "posting text"
+        ),
         "disclosure_share": len(amounts) / len(salaries) if salaries else 0.0,
         "median": None,
         "p25": None,

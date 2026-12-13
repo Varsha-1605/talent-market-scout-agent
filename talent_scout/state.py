@@ -44,7 +44,16 @@ class AgentState(TypedDict, total=False):
     # Analysis (plain Python)
     currency: str  # "INR" or "USD", annual pay
     currency_source: str  # "request", "saved preference" or "country default"
-    market_stats: dict  # fetched_postings section (pay, recency, employers) and adzuna_market section, kept apart
+    market_stats: dict  # fetched_postings section (pay, recency, employers) and adzuna_market section, kept apart;
+    # pay is filled in by merge_batch_results
+
+    # Parallel batch analysis (Send fan-out)
+    batch_results: Annotated[list[dict], operator.add]  # one entry per batch; the reducer merges the parallel results
+    skill_counts: list[dict]  # top skills: skill, postings asking for it, share
+    work_mode_shares: dict  # remote / hybrid / on-site / unknown -> postings, share
+    seniority_shares: dict  # entry / mid / senior / unknown -> postings, share
+    requested_seniority_matches: dict | None  # postings matching the requested seniority, if one was given
+    requested_work_mode_matches: dict | None  # postings matching the requested work mode, if one was given
 
     # Collected along the way (each node adds to these)
     assumptions: Annotated[list[str], operator.add]
