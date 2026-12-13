@@ -206,6 +206,13 @@ def test_seniority_template_when_requested():
     assert (sentence["postings"], sentence["confidence"], sentence["requested"]) == (212, "High", True)
 
 
+def test_seniority_template_when_nothing_matches():
+    state = brief_state(disclosed=20, seniority="mid-level", levels={"senior": 12, "entry": 2, "unknown": 86})
+    sentence = seniority_sentence(state)
+    assert sentence["text"] == "None of the 14 postings that state a level are mid-level, the level you asked for."
+    assert (sentence["postings"], sentence["confidence"]) == (14, "Low")
+
+
 def test_seniority_template_when_not_requested():
     sentence = seniority_sentence(brief_state(disclosed=20, levels={"senior": 21, "mid": 3, "unknown": 78}))
     assert sentence["text"] == "Of the 24 postings that state a level, 21 (88%) are senior."

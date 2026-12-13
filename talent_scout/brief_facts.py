@@ -227,8 +227,13 @@ def seniority_sentence(state: dict) -> dict | None:
     if requested:
         if not total:
             text = f"No posting states a level, so we can't tell how many are {requested}-level, the level you asked for."
+        elif not stated.get(requested):
+            text = (
+                f"None of the {count_of(total, 'posting')} that {verb(total, 'states', 'state')} a level "
+                f"{verb(total, 'is', 'are')} {requested}-level, the level you asked for."
+            )
         else:
-            matching = stated.get(requested, 0)
+            matching = stated[requested]
             share = matching / total
             text = (
                 f"{'Only ' if share < 0.5 else ''}{format_count(matching)} of the {count_of(total, 'posting')} "
