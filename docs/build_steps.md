@@ -117,7 +117,7 @@ Adzuna shows demand (job postings), not talent supply, so the outlook is based o
 
 ---
 
-## Step 3: A sturdy Adzuna client and both tools
+## Step 3: A sturdy Adzuna client, the search tool and the histogram fetch
 
 **Task:**
 - **`adzuna_client.py`:**
@@ -127,27 +127,32 @@ Adzuna shows demand (job postings), not talent supply, so the outlook is based o
   - a per-run call budget (`MAX_ADZUNA_CALLS_PER_RUN`)
   - a disk cache in `data/adzuna_cache/`, keyed by a hash of the request parameters, with 24-hour expiry and controlled by `USE_CACHE`
 - **`tools.py`:**
-  - `search_jobs` fetches its pages in parallel (`results_per_page=50`).
-  - `get_salary_histogram` returns Adzuna's market-wide salary distribution. It's context only, never the recommended band.
-  - `use_cache` and the remaining budget are passed with `InjectedToolArg`, so the model can't change them.
+  - `search_jobs` is the only `@tool` bound to the model. The model chooses the title, location, days and pages; the tool fetches its pages in parallel (`results_per_page=50`).
+  - `use_cache` and the call budget (`max_calls`) are passed with `InjectedToolArg`, so the model can't change them.
+  - `fetch_salary_histogram()` is a plain Python fetch, not a tool: once per run, for the main title, through the same client, cache and budget. It's fixed market-wide context, never the recommended band. (In live runs the model never chose to call it as a tool, so we fetch it ourselves.)
 - **`postings.py`:** `clean_posting()`, `dedupe_postings()` (by id, then by title + company + location) and `is_relevant()`.
 - **`fetch_postings`:**
-  - Binds both tools and runs the tool calls in parallel.
+  - Sets aside 1 call for the histogram, binds `search_jobs`, shares the remaining calls out between the model's searches (`share_out_budget()`), and runs everything in parallel.
   - Records `market_size` (Adzuna's `count`), the histogram, `adzuna_calls_used`, `cache_hits` and `adzuna_retries`.
   - If the model makes no tool call, it falls back to a default search from the plan and notes it.
+  - With more relevant postings than the target (at most 500), it keeps the most recent ones (`keep_most_recent()`) and says so in the run notes.
 
 **Expected:**
-- [ ] Unit tests (fake HTTP transport): a 429 then 200 retries and succeeds; repeated 500s raise `AdzunaError` after 3 tries; a timeout retries
-- [ ] Unit test: the call budget stops extra page calls
-- [ ] Unit test: with 10 page calls started together, no more than 5 run at the same time
-- [ ] Unit test: a cache hit skips HTTP; a cache entry older than 24 hours is fetched again
-- [ ] Unit test: deduplication by id and by title + company + location; `is_relevant()` on matching and non-matching titles
-- [ ] A live run fetches up to 500 postings with no more than 25 calls, and records the market size and histogram
-- [ ] A second identical run with the cache on uses 0 new Adzuna calls, and the notes say so
+- [x] Unit tests (fake HTTP transport): a 429 then 200 retries and succeeds; repeated 500s raise `AdzunaError` after 3 tries; a timeout retries
+- [x] Unit test: the call budget stops extra page calls
+- [x] Unit test: with 10 page calls started together, no more than 5 run at the same time
+- [x] Unit test: a cache hit skips HTTP; a cache entry older than 24 hours is fetched again
+- [x] Unit test: deduplication by id and by title + company + location; `is_relevant()` on matching and non-matching titles
+- [x] A live run fetches up to 500 postings with no more than 25 calls, and records the market size and histogram
+- [x] A second identical run with the cache on uses 0 new Adzuna calls, and the notes say so (checked with identical tool arguments; whole runs reuse the cache only as far as the model asks for the same pages)
+
+- [x] Unit test: `keep_most_recent()` keeps the newest postings; a live run notes "Kept the 500 most recent of 762 relevant postings"
+
+Retries don't count against the run budget; they're counted separately.
 
 **Summary:**
-- **Wanted:** fast, budget-safe, cached Adzuna access through two tools the model chooses between, with clean, deduplicated postings.
-- **Got:**
+- **Wanted:** fast, budget-safe, cached Adzuna access through a search tool the model drives, plus the histogram as fixed context, with clean, deduplicated postings.
+- **Got:** as wanted. Texas with the cache off used exactly 25 calls, kept the 500 most recent of 712–762 relevant postings, and recorded a market size of 3,982 and the histogram; a live 429 or 5xx was retried; reruns came mostly from the cache. 29 unit tests pass.
 
 ---
 
@@ -376,13 +381,14 @@ Adzuna shows demand (job postings), not talent supply, so the outlook is based o
 
 **Task:**
 - Generate `samples/data_analyst_bangalore/` and `samples/engineer_texas/` through the CLI, each with `brief.json`, `brief.md` and `questions.md`. The Texas answers are: software engineer, whole state of Texas, mid-level.
-- **`README.md`:** what it does, setup with uv, the `.env` keys, both storage modes, CLI and web usage, a Mermaid diagram, the state fields, the confidence and outlook thresholds, currency and rate source, the cache, rate limits, LangSmith, and known limitations.
+- **`README.md`:** what it does (including that the model drives `search_jobs`, while the histogram is fixed context), setup with uv, the `.env` keys, both storage modes, CLI and web usage, a Mermaid diagram, the state fields, the confidence and outlook thresholds, currency and rate source, the cache, rate limits, LangSmith, and known limitations.
 - **`WRITEUP.md`** (one page): architecture, human-in-the-loop, failure modes, what's next. It also explains where we differ from the spec, and why:
   - Python computes every number; the LLM extracts skills, work mode and seniority and writes the text
   - we always batch, in groups of 50
   - one clarifying round, with vague answers recorded as assumptions
   - Python decides the outlook label
   - the salary band comes only from fetched postings that disclose pay, and Adzuna's histogram is labelled context, to meet the "no off-the-shelf salary product" rule
+  - the model drives `search_jobs` (titles, location, days, pages), while the salary histogram is a fixed Python fetch for context, because in live runs the model never chose to call it as a tool
   - the clear sample doesn't go fully "straight through": it skips the clarifying pause but stops at the plan pause, which is the recommended extra (the user approves or edits the plan)
   - the outlook combines signals from two sources, so it lists each signal with its source (market size from Adzuna's market-wide data; pay spread and skill concentration from fetched postings) and never merges them into one statistic
 - LangSmith keys as optional in `.env.example`.
@@ -436,13 +442,16 @@ Adzuna shows demand (job postings), not talent supply, so the outlook is based o
 - Only countries Adzuna covers are supported. Others end with a clear message.
 - With few postings that disclose pay, the salary band is tagged Low or left out. We don't fill it from Adzuna's estimates.
 - Pay trends over time aren't covered.
+- Market size is Adzuna's count for the main title only; other title variants overlap with it, so they aren't added.
+- The cache reuses only identical requests. A rerun reuses it fully only if the model plans the same titles and pages.
+- Adzuna's histogram buckets are coarse (for India, 10-lakh steps), so it is rough market context only.
 
 ---
 
 ## Done when
 
 - [ ] Graph: typed state, two `interrupt()` pauses resumed with `Command(resume=...)`, and five conditional edges: `route_after_check` and `route_after_clarify` (the clarify decision), `route_after_review` (approved or cancelled at the plan pause), `route_after_fetch` (the enough-postings decision), and `send_batches` (the fan-out)
-- [ ] Two Adzuna `@tool`s (`search_jobs`, `get_salary_histogram`) bound with `bind_tools`, with the model choosing the arguments
+- [ ] One Adzuna `@tool` (`search_jobs`) bound with `bind_tools`, with the model choosing the title, location, days and pages; the salary histogram is a plain Python fetch (fixed context)
 - [ ] Unsupported countries and vague answers are handled without crashing
 - [ ] Parallel-call cap (`Semaphore(5)`), retry and backoff, call budget and 24-hour cache all work
 - [ ] At most 2 broadening attempts, then continue or fail with a clear message

@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import math
 
 from langchain_core.messages import HumanMessage, SystemMessage
 from langgraph.types import interrupt
@@ -10,9 +11,15 @@ from talent_scout import prompts
 from talent_scout.llm import get_chat_model, get_structured_model
 from talent_scout.models import ClarifiedRequest, PlanReview, RequestCheck, SearchPlan
 from talent_scout.plan_edits import apply_plan_edits
-from talent_scout.postings import clean_posting
-from talent_scout.settings import ADZUNA_COUNTRIES, is_supported_country, supported_countries_text
-from talent_scout.tools import search_jobs
+from talent_scout.postings import dedupe_postings, is_relevant
+from talent_scout.settings import (
+    ADZUNA_COUNTRIES,
+    MAX_ADZUNA_CALLS_PER_RUN,
+    USE_CACHE,
+    is_supported_country,
+    supported_countries_text,
+)
+from talent_scout.tools import MAX_PAGES_PER_SEARCH, RESULTS_PER_PAGE, fetch_salary_histogram, search_jobs
 
 
 def describe_request(request: dict) -> str:
@@ -26,7 +33,7 @@ def describe_request(request: dict) -> str:
 
 async def load_preferences(state: dict) -> dict:
     """Load the user's saved preferences (empty until the Store is added in step 9)."""
-    return {"preferences": {}, "adzuna_calls_used": 0}
+    return {"preferences": {}, "adzuna_calls_used": 0, "cache_hits": 0, "adzuna_retries": 0, "postings": []}
 
 
 MAX_CLARIFYING_QUESTIONS = 3
@@ -151,35 +158,128 @@ def route_after_review(state: dict) -> str:
     return "fetch_postings"
 
 
+def default_search_calls(plan: dict) -> list[dict]:
+    """Tool calls built from the plan, used only if the model makes no search_jobs call."""
+    pages_each = max(1, math.ceil(plan["target_postings"] / RESULTS_PER_PAGE / len(plan["title_variants"])))
+    return [
+        {
+            "name": "search_jobs",
+            "args": {
+                "what": title,
+                "where": plan["location"],
+                "country": plan["country_code"],
+                "max_days_old": plan["max_days_old"],
+                "pages": pages_each,
+            },
+        }
+        for title in plan["title_variants"]
+    ]
+
+
+def share_out_budget(search_calls: list[dict], calls_left: int) -> list[tuple[dict, int]]:
+    """Give each search_jobs call its share of the remaining Adzuna calls: (args, max_calls).
+
+    Each search gets the pages it asked for (1 to 10) while calls remain; later ones may get 0.
+    """
+    shared = []
+    for call in search_calls:
+        wanted = max(1, min(int(call["args"].get("pages", 1)), MAX_PAGES_PER_SEARCH))
+        share = min(wanted, calls_left)
+        calls_left -= share
+        shared.append((call["args"], share))
+    return shared
+
+
+def keep_most_recent(postings: list[dict], limit: int) -> list[dict]:
+    """The `limit` newest postings (by Adzuna's created date), newest first."""
+    return sorted(postings, key=lambda posting: posting.get("created") or "", reverse=True)[:limit]
+
+
 async def fetch_postings(state: dict) -> dict:
-    """The model decides the search_jobs calls for the plan; Python runs them in parallel."""
+    """The model decides the search_jobs calls for the plan; Python runs them in parallel within the call budget.
+
+    The salary histogram is a plain Python fetch, once per run, for the main title (market-wide context).
+    New postings are de-duplicated, filtered to titles that match the plan, and added to earlier ones.
+    """
     plan = state["search_plan"]
+    main_title = plan["title_variants"][0]
+    use_cache = state["request"].get("use_cache", USE_CACHE)
+    calls_used = state.get("adzuna_calls_used", 0)
+    calls_left = MAX_ADZUNA_CALLS_PER_RUN - calls_used
+    need_histogram = state.get("salary_histogram") is None and calls_left > 0
+    if need_histogram:
+        calls_left -= 1  # the histogram's call is set aside first
+
     model = get_chat_model().bind_tools([search_jobs])
-    reply = await model.ainvoke(
-        [SystemMessage(prompts.FETCH_POSTINGS), HumanMessage(f"Approved search plan:\n{json.dumps(plan, indent=2)}")]
-    )
-    tool_calls = [call for call in reply.tool_calls if call["name"] == "search_jobs"]
-    notes = [f"Model called search_jobs({json.dumps(call['args'])})" for call in tool_calls]
-    if not tool_calls:
-        notes.append("The model made no tool call, so no postings were fetched.")
+    situation = f"Approved search plan:\n{json.dumps(plan, indent=2)}\n\nAdzuna calls left: {calls_left}."
+    reply = await model.ainvoke([SystemMessage(prompts.FETCH_POSTINGS), HumanMessage(situation)])
+    search_calls = [call for call in reply.tool_calls if call["name"] == "search_jobs"]
+    notes = [f"Model called search_jobs({json.dumps(call['args'])})" for call in search_calls]
+    if not search_calls:
+        search_calls = default_search_calls(plan)
+        notes.append("The model made no search_jobs call, so the agent searched each planned title itself.")
 
-    results = await asyncio.gather(
-        *(search_jobs.ainvoke(call["args"]) for call in tool_calls), return_exceptions=True
-    )
-    postings = []
-    counts = []
-    for call, result in zip(tool_calls, results):
-        if isinstance(result, Exception):
-            notes.append(f"search_jobs for '{call['args'].get('what')}' failed: {result}")
+    searches = [
+        search_jobs.ainvoke({**args, "use_cache": use_cache, "max_calls": share})
+        for args, share in share_out_budget(search_calls, calls_left)
+    ]
+    if need_histogram:
+        searches.append(fetch_salary_histogram(main_title, plan["location"], plan["country_code"], use_cache))
+    reports = await asyncio.gather(*searches, return_exceptions=True)
+
+    new_postings = []
+    counts_by_title = {}
+    histogram = state.get("salary_histogram")
+    calls = cache_hits = retries = 0
+    errors = []
+    for report in reports:
+        if isinstance(report, Exception):
+            errors.append(f"Adzuna fetch failed: {report}")
             continue
-        counts.append(result["count"])
-        postings.extend(clean_posting(raw) for raw in result["results"])
+        calls += report["calls"]
+        cache_hits += report["cache_hits"]
+        retries += report["retries"]
+        errors.extend(report["errors"])
+        if "postings" in report:
+            new_postings.extend(report["postings"])
+            counts_by_title[report["what"]] = report["count"]
+        elif report["histogram"] is not None:
+            histogram = report["histogram"]
 
-    notes.append(f"Fetched {len(postings)} postings from {len(tool_calls)} Adzuna calls.")
+    unique_new = dedupe_postings(new_postings)
+    relevant_new = [posting for posting in unique_new if is_relevant(posting["title"], plan["title_variants"])]
+    all_relevant = dedupe_postings(state.get("postings", []) + relevant_new)
+    all_postings = keep_most_recent(all_relevant, plan["target_postings"])
+
+    market_size = counts_by_title.get(main_title, max(counts_by_title.values(), default=state.get("market_size")))
+    notes.append(
+        f"Fetched {len(new_postings)} postings (Adzuna calls: {calls}, from cache: {cache_hits}, retries: {retries}); "
+        f"{len(unique_new)} after removing duplicates; {len(relevant_new)} match the planned titles. "
+        f"Postings kept so far: {len(all_postings)}."
+    )
+    if len(all_relevant) > len(all_postings):
+        notes.append(
+            f"Kept the {len(all_postings)} most recent of {len(all_relevant)} relevant postings "
+            f"(target: {plan['target_postings']})."
+        )
+    if need_histogram:
+        notes.append(f"Fetched Adzuna's market-wide salary histogram for '{main_title}' (context only).")
+    if cache_hits:
+        notes.append(f"Used the 24-hour cache for {cache_hits} Adzuna requests.")
+    if counts_by_title:
+        notes.append(
+            f"Adzuna lists {market_size} jobs matching '{main_title}' in {plan['location'] or 'the whole country'} "
+            "(market-wide count, separate from the postings we fetched)."
+        )
+    notes.extend(f"Adzuna error: {error}" for error in errors)
     return {
-        "postings": postings,
-        "market_size": max(counts) if counts else None,
-        "adzuna_calls_used": state.get("adzuna_calls_used", 0) + len(tool_calls),
+        "postings": all_postings,
+        "market_size": market_size,
+        "salary_histogram": histogram,
+        "adzuna_calls_used": calls_used + calls,
+        "cache_hits": state.get("cache_hits", 0) + cache_hits,
+        "adzuna_retries": state.get("adzuna_retries", 0) + retries,
+        "fetch_errors": errors,
         "notes": notes,
     }
 

@@ -1,4 +1,9 @@
-"""Turning raw Adzuna results into small, clean posting dicts."""
+"""Turning raw Adzuna results into clean postings: cleaning, de-duplication, relevance."""
+
+import re
+
+# Words that do not make a title more specific; ignored when matching titles.
+FILLER_WORDS = {"and", "or", "of", "the", "a", "an", "in", "for", "to", "with", "at", "&", "-", "/"}
 
 
 def clean_posting(raw: dict) -> dict:
@@ -16,3 +21,41 @@ def clean_posting(raw: dict) -> dict:
         "contract_time": raw.get("contract_time"),
         "url": raw.get("redirect_url", ""),
     }
+
+
+def title_words(text: str) -> set[str]:
+    """Lower-case words of a title, without punctuation and filler words."""
+    words = re.findall(r"[a-z0-9+#]+", text.lower())
+    return {word for word in words if word not in FILLER_WORDS}
+
+
+def is_relevant(title: str, title_variants: list[str]) -> bool:
+    """True if the posting title contains every word of at least one planned title variant.
+
+    e.g. "Senior Data Analyst - SQL" matches "Data Analyst"; "Data Engineer" does not.
+    """
+    words = title_words(title)
+    return any(title_words(variant) <= words for variant in title_variants if title_words(variant))
+
+
+def normalise_text(text: str) -> str:
+    """Lower-case text with punctuation and extra spaces removed, for comparing postings."""
+    return " ".join(re.findall(r"[a-z0-9]+", text.lower()))
+
+
+def dedupe_postings(postings: list[dict]) -> list[dict]:
+    """Remove duplicates: first by Adzuna id, then by the same title + company + location.
+
+    The second check catches the same job posted twice under different ids. The first copy is kept.
+    """
+    seen_ids = set()
+    seen_jobs = set()
+    unique = []
+    for posting in postings:
+        job_key = (normalise_text(posting["title"]), normalise_text(posting["company"]), normalise_text(posting["location"]))
+        if posting["id"] in seen_ids or job_key in seen_jobs:
+            continue
+        seen_ids.add(posting["id"])
+        seen_jobs.add(job_key)
+        unique.append(posting)
+    return unique

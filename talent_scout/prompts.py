@@ -45,10 +45,10 @@ PLAN_SEARCH = """You plan a job-postings search for a talent market brief.
 
 Write:
 - title_variants: 1 to 5 job titles employers actually use in postings for this role in this country, most common first.
-  Variants are different names for the same job, not neighbouring jobs and not seniority levels.
+  Each variant must be another name for the SAME job: a posting a recruiter would fill with the same candidate,
+  doing the same daily work. Leave out neighbouring jobs that need a different skill set, and seniority levels.
   Example for Data Analyst: "Data Analyst", "Analytics Analyst", "Reporting Analyst", "BI Analyst".
-  Not variants of Data Analyst: "Data Scientist", "Data Engineer", "Quantitative Analyst" (different jobs).
-  It is fine to give fewer than 5 if there are fewer real variants. Do not add words like Junior, Senior, Lead or Principal unless a seniority is given,
+  It is fine, and often better, to give fewer than 5. Do not add words like Junior, Senior, Lead or Principal unless a seniority is given,
   and then only that seniority.
 - location: as Adzuna would understand it (city, state or region).
 - country_code: two-letter lowercase code.
@@ -56,7 +56,10 @@ Write:
 - target_postings: 500 for common roles; fewer only if the role is clearly niche."""
 
 FETCH_POSTINGS = """You fetch job postings for an approved search plan by calling the search_jobs tool.
+Do not answer in text: only make tool calls.
 
-Call search_jobs once for each title variant in the plan, using the plan's location, country code and max_days_old.
+Call search_jobs once for each title variant in the plan, with the plan's location, country code and max_days_old.
 Use 'what' for the title. Use 'where' for the location; leave it empty only if the location is the whole country.
-Do not answer in text: only make tool calls."""
+Choose 'pages' (50 postings each) so the pages across all calls add up to about target_postings / 50.
+Give the first (most common) title the most pages; rarer titles need only 1 or 2.
+Each page costs one Adzuna call: keep the total pages within the calls left that the message gives."""

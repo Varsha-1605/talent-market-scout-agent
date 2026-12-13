@@ -8,6 +8,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, model_validator
 
+from talent_scout.settings import USE_CACHE
+
 WorkMode = Literal["remote", "hybrid", "on-site"]
 Currency = Literal["INR", "USD"]
 
@@ -20,7 +22,7 @@ class HiringRequest(BaseModel):
     seniority: str | None = None
     work_mode: WorkMode | None = None
     currency: Currency | None = None
-    use_cache: bool = True
+    use_cache: bool = USE_CACHE  # default from .env; the web page has a checkbox
 
 
 class RequestCheck(BaseModel):

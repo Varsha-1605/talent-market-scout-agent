@@ -26,6 +26,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--seniority")
     parser.add_argument("--work-mode", choices=["remote", "hybrid", "on-site"])
     parser.add_argument("--currency", choices=["INR", "USD"])
+    parser.add_argument("--no-cache", action="store_true", help="Ignore cached Adzuna responses for this run")
     return parser.parse_args()
 
 
@@ -37,9 +38,12 @@ def build_request(args: argparse.Namespace) -> HiringRequest:
         role, location = (part.strip() for part in args.request.split(",", 1))
     if not role or not location:
         sys.exit("Both a role and a location are needed.")
-    return HiringRequest(
+    request = HiringRequest(
         role=role, location=location, seniority=args.seniority, work_mode=args.work_mode, currency=args.currency
     )
+    if args.no_cache:
+        request.use_cache = False
+    return request
 
 
 def ask_answers(questions: list[str]) -> list[str]:
@@ -134,7 +138,14 @@ async def main() -> None:
     print(json.dumps(state.get("search_plan"), indent=2))
     print(f"Plan edits: {state.get('plan_edits') or 'none'}")
     postings = state.get("postings", [])
-    print(f"\nPostings fetched: {len(postings)} (Adzuna market size: {state.get('market_size')})")
+    print(f"\nRelevant postings kept: {len(postings)} (Adzuna market size: {state.get('market_size')})")
+    print(
+        f"Adzuna calls: {state.get('adzuna_calls_used')} | from cache: {state.get('cache_hits')} | "
+        f"retries: {state.get('adzuna_retries')}"
+    )
+    histogram = state.get("salary_histogram")
+    if histogram:
+        print(f"Salary histogram (market-wide, local currency): {histogram}")
     for posting in postings[:5]:
         print(f"  - {posting['title']} | {posting['company']} | {posting['location']}")
 
