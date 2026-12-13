@@ -1,0 +1,19 @@
+# Secrets
+.env
+
+# Local Claude Code instructions
+CLAUDE.md
+
+# Assessment document (must not be committed)
+Joveo_Talent_Agent_Assessment*.md
+Joveo_Talent_Agent_Assessment*.pdf
+
+# Local data: Adzuna cache, exchange-rate cache, run outputs
+data/
+output/
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/

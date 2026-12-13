@@ -1,0 +1,46 @@
+"""Builds the LangGraph StateGraph: nodes, edges and routing decisions."""
+
+from langgraph.checkpoint.memory import MemorySaver
+from langgraph.graph import END, START, StateGraph
+
+from talent_scout.nodes import (
+    ask_clarifying_questions,
+    check_request,
+    fetch_postings,
+    finish_with_error,
+    load_preferences,
+    plan_search,
+    route_after_check,
+    route_after_clarify,
+)
+from talent_scout.state import AgentState
+
+
+def build_graph(checkpointer=None, store=None):
+    """Compile the graph. Without a checkpointer it uses MemorySaver, so pauses can resume."""
+    graph = StateGraph(AgentState)
+
+    graph.add_node("load_preferences", load_preferences)
+    graph.add_node("check_request", check_request)
+    graph.add_node("ask_clarifying_questions", ask_clarifying_questions)
+    graph.add_node("plan_search", plan_search)
+    graph.add_node("fetch_postings", fetch_postings)
+    graph.add_node("finish_with_error", finish_with_error)
+
+    graph.add_edge(START, "load_preferences")
+    graph.add_edge("load_preferences", "check_request")
+    graph.add_conditional_edges(
+        "check_request",
+        route_after_check,
+        ["ask_clarifying_questions", "plan_search", "finish_with_error"],
+    )
+    graph.add_conditional_edges(
+        "ask_clarifying_questions",
+        route_after_clarify,
+        ["plan_search", "finish_with_error"],
+    )
+    graph.add_edge("plan_search", "fetch_postings")
+    graph.add_edge("fetch_postings", END)
+    graph.add_edge("finish_with_error", END)
+
+    return graph.compile(checkpointer=checkpointer or MemorySaver(), store=store)

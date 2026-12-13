@@ -1,0 +1,25 @@
+[project]
+name = "talent-market-scout-agent"
+version = "0.1.0"
+description = "LangGraph agent that turns a hiring request into an evidence-backed talent market brief."
+requires-python = ">=3.13"
+dependencies = [
+    "httpx",
+    "langchain",
+    "langchain-openai",
+    "langgraph",
+    "pydantic",
+    "python-dotenv",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"

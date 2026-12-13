@@ -1,0 +1,159 @@
+"""Graph nodes. Each takes the state and returns only the fields it changes."""
+
+import asyncio
+import json
+
+from langchain_core.messages import HumanMessage, SystemMessage
+from langgraph.types import interrupt
+
+from talent_scout import prompts
+from talent_scout.llm import get_chat_model, get_structured_model
+from talent_scout.models import ClarifiedRequest, RequestCheck, SearchPlan
+from talent_scout.postings import clean_posting
+from talent_scout.settings import ADZUNA_COUNTRIES, is_supported_country, supported_countries_text
+from talent_scout.tools import search_jobs
+
+
+def describe_request(request: dict) -> str:
+    """The hiring request as short text for the prompts."""
+    lines = [f"Role: {request['role']}", f"Location: {request['location']}"]
+    for field in ("seniority", "work_mode", "currency"):
+        if request.get(field):
+            lines.append(f"{field.replace('_', ' ').capitalize()}: {request[field]}")
+    return "\n".join(lines)
+
+
+async def load_preferences(state: dict) -> dict:
+    """Load the user's saved preferences (empty until the Store is added in step 9)."""
+    return {"preferences": {}, "adzuna_calls_used": 0}
+
+
+async def check_request(state: dict) -> dict:
+    """Ask the LLM whether the request is clear enough to search for."""
+    request = state["request"]
+    model = get_structured_model(RequestCheck)
+    check: RequestCheck = await model.ainvoke(
+        [SystemMessage(prompts.CHECK_REQUEST), HumanMessage(describe_request(request))]
+    )
+    return {
+        "request_is_clear": check.is_clear,
+        "clarifying_questions": check.clarifying_questions or [],
+        "role": check.role,
+        "location": check.location,
+        "country_code": check.country_code.strip().lower(),
+        "seniority": request.get("seniority"),
+        "notes": [f"Request check: {'clear' if check.is_clear else 'unclear'}. {check.reason}"],
+    }
+
+
+async def ask_clarifying_questions(state: dict) -> dict:
+    """Pause 1: show the questions, wait for answers, then turn them into a specific request.
+
+    interrupt() stops the run here. When the user resumes with Command(resume=answers),
+    this node runs again from the top and interrupt() returns the answers.
+    """
+    questions = state["clarifying_questions"]
+    answers = interrupt({"kind": "questions", "questions": questions})
+    if isinstance(answers, str):
+        answers = [answers]
+    answers = [str(answer).strip() for answer in answers]
+    while len(answers) < len(questions):
+        answers.append("")  # an unanswered question is treated as a vague answer
+
+    question_and_answers = "\n".join(
+        f"Q: {question}\nA: {answer or '(no answer)'}" for question, answer in zip(questions, answers)
+    )
+    model = get_structured_model(ClarifiedRequest)
+    clarified: ClarifiedRequest = await model.ainvoke(
+        [
+            SystemMessage(prompts.READ_CLARIFYING_ANSWERS),
+            HumanMessage(f"{describe_request(state['request'])}\n\n{question_and_answers}"),
+        ]
+    )
+    return {
+        "clarifying_answers": answers,
+        "role": clarified.role,
+        "location": clarified.location,
+        "country_code": clarified.country_code.strip().lower(),
+        "seniority": clarified.seniority or state.get("seniority"),
+        "assumptions": clarified.assumptions,
+    }
+
+
+async def plan_search(state: dict) -> dict:
+    """Ask the LLM for a search plan: title variants, location, date range, target postings."""
+    request = state["request"]
+    resolved = {
+        "role": state["role"],
+        "location": state["location"],
+        "country": f"{ADZUNA_COUNTRIES.get(state['country_code'], state['country_code'])} ({state['country_code']})",
+        "seniority": state.get("seniority"),
+        "work_mode": request.get("work_mode"),
+    }
+    model = get_structured_model(SearchPlan)
+    plan: SearchPlan = await model.ainvoke(
+        [SystemMessage(prompts.PLAN_SEARCH), HumanMessage(json.dumps(resolved))]
+    )
+    return {"search_plan": plan.model_dump()}
+
+
+async def fetch_postings(state: dict) -> dict:
+    """The model decides the search_jobs calls for the plan; Python runs them in parallel."""
+    plan = state["search_plan"]
+    model = get_chat_model().bind_tools([search_jobs])
+    reply = await model.ainvoke(
+        [SystemMessage(prompts.FETCH_POSTINGS), HumanMessage(f"Approved search plan:\n{json.dumps(plan, indent=2)}")]
+    )
+    tool_calls = [call for call in reply.tool_calls if call["name"] == "search_jobs"]
+    notes = [f"Model called search_jobs({json.dumps(call['args'])})" for call in tool_calls]
+    if not tool_calls:
+        notes.append("The model made no tool call, so no postings were fetched.")
+
+    results = await asyncio.gather(
+        *(search_jobs.ainvoke(call["args"]) for call in tool_calls), return_exceptions=True
+    )
+    postings = []
+    counts = []
+    for call, result in zip(tool_calls, results):
+        if isinstance(result, Exception):
+            notes.append(f"search_jobs for '{call['args'].get('what')}' failed: {result}")
+            continue
+        counts.append(result["count"])
+        postings.extend(clean_posting(raw) for raw in result["results"])
+
+    notes.append(f"Fetched {len(postings)} postings from {len(tool_calls)} Adzuna calls.")
+    return {
+        "postings": postings,
+        "market_size": max(counts) if counts else None,
+        "adzuna_calls_used": state.get("adzuna_calls_used", 0) + len(tool_calls),
+        "notes": notes,
+    }
+
+
+async def finish_with_error(state: dict) -> dict:
+    """End the run with a clear message instead of a brief."""
+    if state.get("error"):
+        return {}
+    code = state.get("country_code") or "unknown"
+    return {
+        "error": (
+            f"The location '{state.get('location')}' is in a country Adzuna does not cover ({code}). "
+            f"Supported countries: {supported_countries_text()}."
+        )
+    }
+
+
+def route_after_check(state: dict) -> str:
+    """Clarify decision: unsupported country -> error, unclear -> ask, clear -> plan."""
+    if not is_supported_country(state.get("country_code")):
+        return "finish_with_error"
+    if not state.get("request_is_clear"):
+        return "ask_clarifying_questions"
+    return "plan_search"
+
+
+def route_after_clarify(state: dict) -> str:
+    """After the answers: the country may have changed, so check it again."""
+    if not is_supported_country(state.get("country_code")):
+        return "finish_with_error"
+    return "plan_search"

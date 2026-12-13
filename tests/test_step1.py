@@ -1,0 +1,61 @@
+"""Step 1 unit tests: routing, question limits, supported countries."""
+
+import pytest
+from pydantic import ValidationError
+
+from talent_scout.models import RequestCheck
+from talent_scout.nodes import route_after_check, route_after_clarify
+from talent_scout.settings import is_supported_country
+
+
+def test_route_after_check_clear_request_goes_to_plan():
+    assert route_after_check({"request_is_clear": True, "country_code": "in"}) == "plan_search"
+
+
+def test_route_after_check_unclear_request_goes_to_questions():
+    assert route_after_check({"request_is_clear": False, "country_code": "us"}) == "ask_clarifying_questions"
+
+
+def test_route_after_check_unsupported_country_goes_to_error():
+    assert route_after_check({"request_is_clear": True, "country_code": "bd"}) == "finish_with_error"
+
+
+def test_route_after_clarify():
+    assert route_after_clarify({"country_code": "us"}) == "plan_search"
+    assert route_after_clarify({"country_code": "bd"}) == "finish_with_error"
+
+
+def make_check(questions, is_clear=False):
+    return RequestCheck(
+        is_clear=is_clear, reason="r", role="Engineer", location="Texas", country_code="us",
+        clarifying_questions=questions,
+    )
+
+
+def test_request_check_accepts_one_to_three_questions():
+    assert len(make_check(["Which kind of engineer?"]).clarifying_questions) == 1
+    assert len(make_check(["a", "b", "c"]).clarifying_questions) == 3
+
+
+def test_request_check_rejects_zero_or_more_than_three_questions():
+    with pytest.raises(ValidationError):
+        make_check([])
+    with pytest.raises(ValidationError):
+        make_check(None)  # unclear but no questions
+    with pytest.raises(ValidationError):
+        make_check(["a", "b", "c", "d"])
+
+
+def test_request_check_clear_request_has_no_questions():
+    assert make_check(None, is_clear=True).clarifying_questions is None
+    with pytest.raises(ValidationError):
+        make_check(["a"], is_clear=True)
+
+
+def test_is_supported_country():
+    assert is_supported_country("in")
+    assert is_supported_country("us")
+    assert is_supported_country("GB")
+    assert not is_supported_country("bd")
+    assert not is_supported_country("")
+    assert not is_supported_country(None)
