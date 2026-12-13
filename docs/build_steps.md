@@ -259,14 +259,15 @@ Added while building: `parse_pay_quote()` skips numbers followed by "years" or "
 
 **Task:**
 - Test the chain from `get_structured_model` by forcing a failure: set the main model name to one that doesn't exist, in a test-only override.
+- `tests/test_fallback_live.py` (live, skipped unless `RUN_LIVE_TESTS=1`): `monkeypatch` replaces `llm.MAIN_MODEL_NAME` for the test only; LangChain's `collect_runs()` records each model call and whether it failed.
 
 **Expected:**
-- [ ] With a wrong main model name, `check_request` still returns a valid `RequestCheck` (answered by the fallback model)
-- [ ] With correct names, `check_request` returns a valid `RequestCheck` as normal
+- [x] With a wrong main model name, `check_request` still returns a valid `RequestCheck` (answered by the fallback model)
+- [x] With correct names, `check_request` returns a valid `RequestCheck` as normal
 
 **Summary:**
 - **Wanted:** proof that LangChain's built-in retry and fallback keep the run alive when the main model fails.
-- **Got:**
+- **Got:** as wanted. The wrong model name was tried 3 times, all failed, then the other model answered with a valid RequestCheck; with correct names, the main model answered first time with no fallback. Both live tests pass. Found on the way: the local `.env` had the two model names swapped; after the fix, gpt-4o answers normally and gpt-4o-mini is the fallback, and the 7 live clarity tests still pass.
 
 ---
 
