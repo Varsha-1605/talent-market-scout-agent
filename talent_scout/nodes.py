@@ -8,10 +8,13 @@ from langchain_core.messages import HumanMessage, SystemMessage
 from langgraph.types import interrupt
 
 from talent_scout import prompts
+from talent_scout.exchange_rates import get_rate
 from talent_scout.llm import get_chat_model, get_structured_model
+from talent_scout.market_stats import compute_recency, compute_salary_stats, convert_histogram, top_employers
 from talent_scout.models import ClarifiedRequest, PlanReview, RequestCheck, SearchPlan
 from talent_scout.plan_edits import apply_plan_edits
 from talent_scout.postings import dedupe_postings, is_relevant
+from talent_scout.salary import LOCAL_CURRENCY, default_currency, normalise_salary
 from talent_scout.settings import (
     ADZUNA_COUNTRIES,
     MAX_ADZUNA_CALLS_PER_RUN,
@@ -304,6 +307,55 @@ async def fetch_postings(state: dict) -> dict:
             f"(we aim for at least {MIN_RELEVANT_POSTINGS}); continuing with what we have, so treat the brief as directional."
         )
     return {**update, "notes": notes}
+
+
+async def compute_market_stats(state: dict) -> dict:
+    """All market numbers, in plain Python: pay, recency, top employers, and Adzuna's market-wide data.
+
+    Numbers from our fetched postings and Adzuna's market-wide numbers are kept in separate sections.
+    """
+    request = state["request"]
+    country = state["search_plan"]["country_code"]
+    if request.get("currency"):
+        currency, currency_source = request["currency"], "request"
+    else:
+        currency, currency_source = default_currency(country), "country default"
+    local_currency = LOCAL_CURRENCY[country]
+    rate_info = await get_rate(local_currency, currency)
+
+    postings = state["postings"]
+    salaries = [normalise_salary(posting, local_currency, rate_info["rate"]) for posting in postings]
+    pay = compute_salary_stats(salaries)
+    market_stats = {
+        "currency": currency,
+        "period": "annual",
+        "exchange_rate": rate_info,
+        "fetched_postings": {
+            "count": len(postings),
+            "area": state.get("data_area"),
+            "pay": pay,
+            "recency": compute_recency(postings),
+            "top_employers": top_employers(postings),
+        },
+        "adzuna_market": {
+            "market_size": state.get("market_size"),
+            "salary_histogram": convert_histogram(state.get("salary_histogram"), rate_info["rate"]),
+        },
+    }
+
+    notes = [f"Currency: {currency} ({currency_source}), annual pay."]
+    if rate_info["source"] != "same currency":
+        notes.append(
+            f"Exchange rate: 1 {local_currency} = {rate_info['rate']:.6g} {currency} "
+            f"({rate_info['source']}, {rate_info['date']})."
+        )
+    notes.append(
+        f"Pay: {pay['disclosed']} of {pay['postings']} postings disclose usable pay "
+        f"({pay['hourly_converted']} hourly and {pay['monthly_converted']} monthly figures converted to annual); "
+        f"left out: {pay['excluded_predicted']} Adzuna estimates, {pay['excluded_missing']} with no salary, "
+        f"{pay['excluded_implausible']} implausible."
+    )
+    return {"currency": currency, "currency_source": currency_source, "market_stats": market_stats, "notes": notes}
 
 
 MIN_RELEVANT_POSTINGS = 30  # fewer than this after a fetch -> broaden the search

@@ -143,9 +143,9 @@ async def main() -> None:
         f"Adzuna calls: {state.get('adzuna_calls_used')} | from cache: {state.get('cache_hits')} | "
         f"retries: {state.get('adzuna_retries')}"
     )
-    histogram = state.get("salary_histogram")
-    if histogram:
-        print(f"Salary histogram (market-wide, local currency): {histogram}")
+    if state.get("market_stats"):
+        print("\n--- Market stats (computed in Python) ---")
+        print(json.dumps(state["market_stats"], indent=2, ensure_ascii=False))
     for posting in postings[:5]:
         print(f"  - {posting['title']} | {posting['company']} | {posting['location']}")
 

@@ -7,6 +7,7 @@ from talent_scout.nodes import (
     ask_clarifying_questions,
     broaden_search,
     check_request,
+    compute_market_stats,
     fetch_postings,
     finish_with_error,
     load_preferences,
@@ -31,6 +32,7 @@ def build_graph(checkpointer=None, store=None):
     graph.add_node("review_plan", review_plan)
     graph.add_node("fetch_postings", fetch_postings)
     graph.add_node("broaden_search", broaden_search)
+    graph.add_node("compute_market_stats", compute_market_stats)
     graph.add_node("finish_with_error", finish_with_error)
 
     graph.add_edge(START, "load_preferences")
@@ -51,13 +53,14 @@ def build_graph(checkpointer=None, store=None):
         "fetch_postings",
         route_after_fetch,
         {
-            "enough": END,  # step 5 replaces END with compute_market_stats
-            "continue_with_few": END,
+            "enough": "compute_market_stats",
+            "continue_with_few": "compute_market_stats",
             "broaden": "broaden_search",
             "fail": "finish_with_error",
         },
     )
     graph.add_edge("broaden_search", "fetch_postings")
+    graph.add_edge("compute_market_stats", END)
     graph.add_edge("finish_with_error", END)
 
     return graph.compile(checkpointer=checkpointer or MemorySaver(), store=store)

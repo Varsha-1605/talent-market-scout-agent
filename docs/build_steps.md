@@ -195,17 +195,18 @@ Retries don't count against the run budget; they're counted separately.
   - `compute_recency()`: share posted in the last 7 and 30 days, and the median age
   - `top_employers()`
   - the same conversion for the histogram, kept in a separate market-wide section
-- **`compute_market_stats` node.**
+- **`compute_market_stats` node.** Currency: the request's currency, else the country default (India → INR, others → USD); the saved preference is added in step 9. Local currency per Adzuna country is in `salary.LOCAL_CURRENCY`; the hourly/monthly/implausible cut-offs per currency are in `salary.PERIOD_CUTOFFS`.
+- Frankfurter is called at `api.frankfurter.dev/v1` (where `api.frankfurter.app` now redirects). The fixed table holds Frankfurter's ECB rates from 2026-12-11.
 
 **Expected:**
-- [ ] Unit tests: hourly, monthly and annual pay; a predicted salary is left out; a missing salary is left out; one INR→USD and one USD→INR conversion
-- [ ] Unit test: the median and percentiles on a known list match `statistics.quantiles`
-- [ ] Unit test: if Frankfurter fails, the fixed table is used and the source says "fixed table"
-- [ ] A live run's `market_stats` show fetched-postings numbers and market-wide numbers in separate sections
+- [x] Unit tests: hourly, monthly and annual pay; a predicted salary is left out; a missing salary is left out; one INR→USD and one USD→INR conversion
+- [x] Unit test: the median and percentiles on a known list match `statistics.quantiles`
+- [x] Unit test: if Frankfurter fails, the fixed table is used and the source says "fixed table"
+- [x] A live run's `market_stats` show fetched-postings numbers and market-wide numbers in separate sections
 
 **Summary:**
 - **Wanted:** every pay, demand and recency number is computed in Python from real postings, in one currency and an annual period.
-- **Got:**
+- **Got:** as wanted. Bangalore: 6 of 102 postings disclose pay (median ₹15.25 lakh; $16,500 at the live Frankfurter rate). Texas: 88 of 500 disclose real pay (median $140,000, middle 50% $113k–$169k), with 412 Adzuna estimates left out and 4 hourly or monthly figures converted. 50 unit tests pass.
 
 ---
 
@@ -436,7 +437,8 @@ Retries don't count against the run budget; they're counted separately.
 - Skills come from Adzuna's short descriptions (about 500 characters). The full ads aren't scraped.
 - The outlook is based on demand only. There's no free, legal source of talent supply.
 - Relevance is a title-word match, so it can let through odd titles or miss unusual ones.
-- Hourly and monthly pay are detected by cut-offs, so edge values can be misread.
+- Hourly and monthly pay are detected by cut-offs per currency (`salary.PERIOD_CUTOFFS`), so edge values can be misread (e.g. a part-time annual salary of $9,000 would be read as monthly).
+- In India few postings disclose pay (about 6%), so INR pay figures usually rest on a handful of postings and are tagged Low.
 - Only paused runs survive a restart. A run cut off in the middle of a step is lost.
 - There are no logins. Preferences are tied to a browser id in localStorage, or `--user-id` in the CLI.
 - The per-IP limit uses the connecting IP. Behind a proxy or a shared network, users share one limit.

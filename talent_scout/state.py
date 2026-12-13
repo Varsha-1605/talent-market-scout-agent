@@ -41,6 +41,11 @@ class AgentState(TypedDict, total=False):
     market_size: int | None  # Adzuna's total count of matching jobs (market-wide, not what we fetched)
     salary_histogram: dict | None  # Adzuna's market-wide salary histogram {salary bucket: job count}, local currency
 
+    # Analysis (plain Python)
+    currency: str  # "INR" or "USD", annual pay
+    currency_source: str  # "request", "saved preference" or "country default"
+    market_stats: dict  # fetched_postings section (pay, recency, employers) and adzuna_market section, kept apart
+
     # Collected along the way (each node adds to these)
     assumptions: Annotated[list[str], operator.add]
     notes: Annotated[list[str], operator.add]
