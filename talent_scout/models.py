@@ -131,12 +131,16 @@ class SkillGroups(BaseModel):
     groups: list[SkillGroup] = Field(description="Only groups of 2 or more names that mean the same skill.")
 
 
-SENTENCE_END = re.compile(r"(?<=[.!?])\s+")
+# A sentence ends at ".", "!" or "?" followed by a space and something that isn't a lower-case letter
+# ("the U.S. market" stays one sentence).
+SENTENCE_END = re.compile(r"(?<=[.!?])\s+(?![a-z])")
+ABBREVIATION = re.compile(r"\b(St|Mt|Ft)\.")  # "St. Louis" is a place name, not a sentence end
 
 
 def count_sentences(text: str) -> int:
-    """Sentences in a short text: split after ".", "!" or "?" followed by a space."""
-    return len([part for part in SENTENCE_END.split(text.strip()) if part.strip()])
+    """Sentences in a short text."""
+    text = ABBREVIATION.sub(r"\1", text.strip())
+    return len([part for part in SENTENCE_END.split(text) if part.strip()])
 
 
 class InsightDraft(BaseModel):
@@ -153,7 +157,7 @@ class BriefDraft(BaseModel):
     """What the model writes. Python attaches every number, confidence tag, the band, the outlook label
     and the structured recommendations (job title, salary band, lead skills)."""
 
-    summary: str = Field(description="1 to 2 sentences on demand and pay only, each with its number.")
+    summary: str = Field(description="Exactly 2 sentences: the first on demand, the second on pay, each with its number.")
     insights: list[InsightDraft] = Field(min_length=3, max_length=7)
     action_points: list[ActionPointDraft] = Field(
         max_length=2, description="At most 2 short action points for the client's job ad, each tied to a fact."
@@ -163,8 +167,8 @@ class BriefDraft(BaseModel):
     @model_validator(mode="after")
     def check_lengths(self):
         # Python appends the seniority sentence when a seniority was requested, so the brief has 2-3 in total.
-        if not 1 <= count_sentences(self.summary) <= 2:
-            raise ValueError("The summary must be 1 to 2 sentences.")
+        if count_sentences(self.summary) != 2:
+            raise ValueError("The summary must be exactly 2 sentences.")
         if "\n" in self.outlook_reason.strip() or count_sentences(self.outlook_reason) != 1:
             raise ValueError("The outlook reason must be a single sentence on one line.")
         return self
@@ -246,6 +250,8 @@ class OutlookSignal(BaseModel):
 
 class Outlook(BaseModel):
     label: Literal["Hard to fill", "Competitive", "Favourable"]
+    confidence: Confidence
+    postings: int  # postings analysed, which the confidence is based on
     reason: str
     signals: list[OutlookSignal]
     rule: str
@@ -258,6 +264,7 @@ class MarketBrief(BaseModel):
     requested_location: str
     data_area: str
     data_area_note: str | None
+    few_postings_note: str | None  # set when the run went on with too few postings
     generated_at: str
     currency: str
     currency_source: str

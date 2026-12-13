@@ -5,6 +5,7 @@ brief.md is for the client: the technical run log stays in brief.json (run_notes
 
 from talent_scout.brief_facts import format_count, format_money, format_percent, histogram_bracket
 from talent_scout.scoring import MIN_PAY_POSTINGS_FOR_SPREAD
+from talent_scout.wording import count_of, singular_basis, verb
 
 SOURCE_LABELS = {"fetched_postings": "postings we analysed", "adzuna_market": "Adzuna market-wide data"}
 MAX_SKILLS_IN_TABLE = 15
@@ -13,7 +14,8 @@ MAX_EMPLOYERS_IN_TABLE = 10
 
 def tag(entry: dict, with_source: bool = True) -> str:
     """The italic line under an insight or action point: confidence, count with its basis, source."""
-    text = f"*Confidence: {entry['confidence']} · {format_count(entry['postings'])} {entry['basis']}"
+    basis = singular_basis(entry["basis"]) if entry["postings"] == 1 else entry["basis"]
+    text = f"*Confidence: {entry['confidence']} · {format_count(entry['postings'])} {basis}"
     if with_source:
         text += f" · Source: {' + '.join(SOURCE_LABELS[source] for source in entry['sources'])}"
     return text + "*"
@@ -43,22 +45,24 @@ def recommendations_markdown(recommendations: dict) -> list[str]:
         lines.append(
             f"**{format_money(band['low'], currency)} – {format_money(band['high'], currency)}** a year "
             f"(middle 50%; median {format_money(band['median'], currency)}), from "
-            f"{format_count(band['disclosed'])} postings that disclose pay. *Confidence: {band['confidence']}*"
+            f"{count_of(band['disclosed'], 'posting')} that {verb(band['disclosed'], 'discloses', 'disclose')} pay. "
+            f"*Confidence: {band['confidence']}*"
         )
         if band["status"] == "indicative":
-            lines += ["", f"> Indicative only, not a recommendation: only {format_count(band['disclosed'])} postings "
-                          f"disclose pay, and a recommended band needs {MIN_PAY_POSTINGS_FOR_SPREAD}."]
+            lines += ["", f"> Indicative only, not a recommendation: only {count_of(band['disclosed'], 'posting')} "
+                          f"{verb(band['disclosed'], 'discloses', 'disclose')} pay, and a recommended band needs {MIN_PAY_POSTINGS_FOR_SPREAD}."]
         if band["caveat"]:
             lines += ["", f"> {band['caveat']}"]
 
     skills = recommendations["lead_skills"]
     lines += ["", "### Skills to lead the job description with", ""]
     if skills["available"]:
-        lines += [f"{n}. {s['skill']} ({format_count(s['postings'])} postings)" for n, s in enumerate(skills["skills"], start=1)]
+        lines += [f"{n}. {s['skill']} ({count_of(s['postings'], 'posting')})" for n, s in enumerate(skills["skills"], start=1)]
         lines += ["", f"*Confidence: {skills['confidence']} · based on the {format_count(skills['postings_naming_skills'])} "
-                      f"of {format_count(skills['out_of'])} postings that name a concrete skill*"]
+                      f"of {count_of(skills['out_of'], 'posting')} that "
+                      f"{'names' if 1 in (skills['postings_naming_skills'], skills['out_of']) else 'name'} a concrete skill*"]
     elif skills["skills"]:
-        mentions = ", ".join(f"{s['skill']} ({format_count(s['postings'])} postings)" for s in skills["skills"])
+        mentions = ", ".join(f"{s['skill']} ({count_of(s['postings'], 'posting')})" for s in skills["skills"])
         lines.append(f"Most mentioned: {mentions}. *{skills['note']}*")
     else:
         lines.append(skills["note"])
@@ -80,6 +84,8 @@ def write_brief_markdown(brief: dict) -> str:
         f"**Data covers:** {brief['data_area']} · **Postings analysed:** {format_count(fetched['count'])} · "
         f"**Pay:** annual, in {currency} · **Generated:** {brief['generated_at']}",
     ]
+    if brief["few_postings_note"]:
+        lines += ["", f"> **Note:** {brief['few_postings_note']}"]
     if brief["data_area_note"]:
         lines += ["", f"> **Note:** {brief['data_area_note']}"]
 
@@ -87,6 +93,7 @@ def write_brief_markdown(brief: dict) -> str:
 
     outlook = brief["outlook"]
     lines += ["", f"## Hiring outlook: {outlook['label']}", "", outlook["reason"], "",
+              f"*Confidence: {outlook['confidence']} · {count_of(outlook['postings'], 'posting')} analysed*", "",
               "| Signal | Value | Level | Thresholds | Source |", "|---|---|---|---|---|"]
     lines += [
         f"| {s['name']} | {s['value']} | {s['level']} | {s['thresholds']} | {SOURCE_LABELS[s['source']]} |"

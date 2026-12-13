@@ -157,6 +157,9 @@ async def run(args: argparse.Namespace, graph, store) -> None:
             print(f"\nPaused. Resume later with: uv run run_agent.py --thread-id {thread_id}")
             return
 
+    if snapshot.next:  # steps left but no pause: the program stopped in the middle of one
+        sys.exit("This run was interrupted mid-step; please start a new run.")
+
     state = snapshot.values
     if state.get("clarifying_answers"):
         print("\n--- Questions and answers ---")

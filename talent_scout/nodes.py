@@ -48,6 +48,7 @@ from talent_scout.settings import (
     is_supported_country,
     supported_countries_text,
 )
+from talent_scout.wording import count_of, verb
 from talent_scout.tools import MAX_PAGES_PER_SEARCH, RESULTS_PER_PAGE, fetch_salary_histogram, search_jobs
 
 
@@ -246,20 +247,19 @@ def keep_most_recent(postings: list[dict], limit: int) -> list[dict]:
     return sorted(postings, key=lambda posting: posting.get("created") or "", reverse=True)[:limit]
 
 
+HISTOGRAM_CALLS = 1  # kept back from the searches, for compute_market_stats
+
+
 async def fetch_postings(state: dict) -> dict:
     """The model decides the search_jobs calls for the plan; Python runs them in parallel within the call budget.
 
-    The salary histogram is a plain Python fetch, once per run, for the main title (market-wide context).
     New postings are de-duplicated, filtered to titles that match the plan, and added to earlier ones.
     """
     plan = state["search_plan"]
     main_title = plan["title_variants"][0]
     use_cache = state["request"].get("use_cache", USE_CACHE)
     calls_used = state.get("adzuna_calls_used", 0)
-    calls_left = MAX_ADZUNA_CALLS_PER_RUN - calls_used
-    need_histogram = state.get("salary_histogram") is None and calls_left > 0
-    if need_histogram:
-        calls_left -= 1  # the histogram's call is set aside first
+    calls_left = max(0, MAX_ADZUNA_CALLS_PER_RUN - calls_used - HISTOGRAM_CALLS)
 
     model = get_chat_model().bind_tools([search_jobs])
     situation = f"Approved search plan:\n{json.dumps(plan, indent=2)}\n\nAdzuna calls left: {calls_left}."
@@ -274,13 +274,10 @@ async def fetch_postings(state: dict) -> dict:
         search_jobs.ainvoke({**args, "use_cache": use_cache, "max_calls": share})
         for args, share in share_out_budget(search_calls, calls_left)
     ]
-    if need_histogram:
-        searches.append(fetch_salary_histogram(main_title, plan["location"], plan["country_code"], use_cache))
     reports = await asyncio.gather(*searches, return_exceptions=True)
 
     new_postings = []
     counts_by_title = {}
-    histogram = state.get("salary_histogram")
     calls = cache_hits = retries = 0
     errors = []
     for report in reports:
@@ -291,12 +288,9 @@ async def fetch_postings(state: dict) -> dict:
         cache_hits += report["cache_hits"]
         retries += report["retries"]
         errors.extend(report["errors"])
-        if "postings" in report:
-            new_postings.extend(report["postings"])
-            if report["count"] is not None:
-                counts_by_title[report["what"]] = report["count"]
-        elif report["histogram"] is not None:
-            histogram = report["histogram"]
+        new_postings.extend(report["postings"])
+        if report["count"] is not None:
+            counts_by_title[report["what"]] = report["count"]
     errors = list(dict.fromkeys(errors))  # the same error from several calls is listed once
 
     unique_new = dedupe_postings(new_postings)
@@ -306,8 +300,8 @@ async def fetch_postings(state: dict) -> dict:
 
     market_size = counts_by_title.get(main_title, max(counts_by_title.values(), default=state.get("market_size")))
     notes.append(
-        f"Fetched {len(new_postings)} postings (Adzuna calls: {calls}, from cache: {cache_hits}, retries: {retries}); "
-        f"{len(unique_new)} after removing duplicates; {len(relevant_new)} match the planned titles. "
+        f"Fetched {count_of(len(new_postings), 'posting')} (Adzuna calls: {calls}, from cache: {cache_hits}, retries: {retries}); "
+        f"{len(unique_new)} after removing duplicates; {len(relevant_new)} {verb(len(relevant_new), 'matches', 'match')} the planned titles. "
         f"Postings kept so far: {len(all_postings)}."
     )
     if len(all_relevant) > len(all_postings):
@@ -315,20 +309,17 @@ async def fetch_postings(state: dict) -> dict:
             f"Kept the {len(all_postings)} most recent of {len(all_relevant)} relevant postings "
             f"(target: {plan['target_postings']})."
         )
-    if need_histogram and histogram is not None:
-        notes.append(f"Fetched Adzuna's market-wide salary histogram for '{main_title}' (context only).")
     if cache_hits:
-        notes.append(f"Used the 24-hour cache for {cache_hits} Adzuna requests.")
+        notes.append(f"Used the 24-hour cache for {count_of(cache_hits, 'Adzuna request')}.")
     if counts_by_title:
         notes.append(
-            f"Adzuna lists {market_size} jobs matching '{main_title}' in {plan['location'] or 'the whole country'} "
+            f"Adzuna lists {count_of(market_size, 'job')} matching '{main_title}' in {plan['location'] or 'the whole country'} "
             "(market-wide count, separate from the postings we fetched)."
         )
     notes.extend(f"Adzuna error: {error}" for error in errors)
     update = {
         "postings": all_postings,
         "market_size": market_size,
-        "salary_histogram": histogram,
         "adzuna_calls_used": calls_used + calls,
         "cache_hits": state.get("cache_hits", 0) + cache_hits,
         "adzuna_retries": state.get("adzuna_retries", 0) + retries,
@@ -344,8 +335,9 @@ async def fetch_postings(state: dict) -> dict:
         notes.append(f"Data covers {update['data_area']}, not only {state['location']} (the search was widened).")
     if route == "continue_with_few":
         notes.append(
-            f"Only {len(all_postings)} relevant posting(s) after {state.get('broaden_attempts', 0)} broader searches "
-            f"(we aim for at least {MIN_RELEVANT_POSTINGS}); continuing with what we have, so treat the brief as directional."
+            f"Only {count_of(len(all_postings), 'relevant posting')} after "
+            f"{count_of(state.get('broaden_attempts', 0), 'broader search', 'broader searches')} "
+            f"(we aim for at least {postings_needed(state | update)}); continuing with what we have, so treat the brief as directional."
         )
     return {**update, "notes": notes}
 
@@ -353,6 +345,8 @@ async def fetch_postings(state: dict) -> dict:
 async def compute_market_stats(state: dict) -> dict:
     """All market numbers, in plain Python: pay, recency, top employers, and Adzuna's market-wide data.
 
+    This runs once, after the last fetch, so the salary histogram is fetched here: it covers the same
+    area as the final postings, even if the search was widened.
     Numbers from our fetched postings and Adzuna's market-wide numbers are kept in separate sections.
     """
     request = state["request"]
@@ -366,6 +360,14 @@ async def compute_market_stats(state: dict) -> dict:
         currency, currency_source = default_currency(country), "country default"
     local_currency = LOCAL_CURRENCY[country]
     rate_info = await get_rate(local_currency, currency)
+
+    plan = state["search_plan"]
+    main_title = plan["title_variants"][0]
+    histogram_report = {"histogram": None, "calls": 0, "cache_hits": 0, "retries": 0, "errors": []}
+    if state.get("adzuna_calls_used", 0) < MAX_ADZUNA_CALLS_PER_RUN:
+        use_cache = request.get("use_cache", USE_CACHE)
+        histogram_report = await fetch_salary_histogram(main_title, plan["location"], country, use_cache)
+    histogram = histogram_report["histogram"]
 
     postings = state["postings"]
     market_stats = {
@@ -382,7 +384,7 @@ async def compute_market_stats(state: dict) -> dict:
         },
         "adzuna_market": {
             "market_size": state.get("market_size"),
-            "salary_histogram": convert_histogram(state.get("salary_histogram"), rate_info["rate"]),
+            "salary_histogram": convert_histogram(histogram, rate_info["rate"]),
         },
     }
 
@@ -392,7 +394,21 @@ async def compute_market_stats(state: dict) -> dict:
             f"Exchange rate: 1 {local_currency} = {rate_info['rate']:.6g} {currency} "
             f"({rate_info['source']}, {rate_info['date']})."
         )
-    return {"currency": currency, "currency_source": currency_source, "market_stats": market_stats, "notes": notes}
+    if histogram:
+        notes.append(
+            f"Fetched Adzuna's market-wide salary histogram for '{main_title}' in {state.get('data_area')} (context only)."
+        )
+    notes.extend(f"Adzuna error: {error}" for error in histogram_report["errors"])
+    return {
+        "currency": currency,
+        "currency_source": currency_source,
+        "market_stats": market_stats,
+        "salary_histogram": histogram,
+        "adzuna_calls_used": state.get("adzuna_calls_used", 0) + histogram_report["calls"],
+        "cache_hits": state.get("cache_hits", 0) + histogram_report["cache_hits"],
+        "adzuna_retries": state.get("adzuna_retries", 0) + histogram_report["retries"],
+        "notes": notes,
+    }
 
 
 BATCH_SIZE = 50
@@ -474,11 +490,13 @@ async def merge_batch_results(state: dict) -> dict:
     retried = sum(batch.get("retried", 0) for batch in batches)
     missing = sum(batch.get("missing", 0) for batch in batches)
     notes.append(
-        f"Analysed {len(analysed)} of {len(postings)} postings in {len(batches)} parallel batches"
+        f"Analysed {len(analysed)} of {count_of(len(postings), 'posting')} in "
+        f"{count_of(len(batches), 'parallel batch', 'parallel batches')}"
         + (f"; {retried} left out by the model were sent again, {missing} still missing." if retried else ".")
     )
     notes.append(
-        f"Pay: {pay['disclosed']} of {pay['postings']} postings disclose usable pay "
+        f"Pay: {pay['disclosed']} of {count_of(pay['postings'], 'posting')} "
+        f"{'discloses' if 1 in (pay['disclosed'], pay['postings']) else 'disclose'} usable pay "
         f"({pay['disclosed_from_text']} of them from pay written in the posting text); "
         f"{pay['hourly_converted']} hourly and {pay['monthly_converted']} monthly figures converted to annual; "
         f"left out: {pay['excluded_predicted']} Adzuna estimates, {pay['excluded_missing']} with no salary, "
@@ -571,23 +589,29 @@ MIN_RELEVANT_POSTINGS = 30  # fewer than this after a fetch -> broaden the searc
 MAX_BROADEN_ATTEMPTS = 2
 
 
+def postings_needed(state: dict) -> int:
+    """How many postings count as enough: 30, or the plan's target when the user asked for fewer."""
+    target = (state.get("search_plan") or {}).get("target_postings", MIN_RELEVANT_POSTINGS)
+    return min(MIN_RELEVANT_POSTINGS, target)
+
+
 def route_after_fetch(state: dict) -> str:
     """Enough-postings decision after each fetch.
 
-    enough            -> at least MIN_RELEVANT_POSTINGS, analyse them
+    enough            -> at least postings_needed(), analyse them
     fail              -> 0 postings and Adzuna errors (broadening cannot fix an outage or a bad key),
                          or 0 postings with no attempts or calls left
     broaden           -> too few, with broadening attempts and Adzuna calls left
     continue_with_few -> too few but nothing left to try; analyse what we have
     """
     count = len(state.get("postings", []))
-    if count >= MIN_RELEVANT_POSTINGS:
+    if count >= postings_needed(state):
         return "enough"
     if count == 0 and state.get("fetch_errors"):
         return "fail"
     can_broaden = (
         state.get("broaden_attempts", 0) < MAX_BROADEN_ATTEMPTS
-        and state.get("adzuna_calls_used", 0) < MAX_ADZUNA_CALLS_PER_RUN
+        and state.get("adzuna_calls_used", 0) < MAX_ADZUNA_CALLS_PER_RUN - HISTOGRAM_CALLS
     )
     if can_broaden:
         return "broaden"
@@ -647,11 +671,15 @@ async def finish_with_error(state: dict) -> dict:
 
 
 def route_after_check(state: dict) -> str:
-    """Clarify decision: unsupported country -> error, unclear -> ask, clear -> plan."""
-    if not is_supported_country(state.get("country_code")):
-        return "finish_with_error"
+    """Clarify decision: unclear -> ask, unsupported country -> error, clear -> plan.
+
+    An unclear request is asked about first, because its country is only a guess (e.g. "Georgia");
+    route_after_clarify checks the country once the answers are in.
+    """
     if not state.get("request_is_clear"):
         return "ask_clarifying_questions"
+    if not is_supported_country(state.get("country_code")):
+        return "finish_with_error"
     return "plan_search"
 
 

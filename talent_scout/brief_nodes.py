@@ -23,7 +23,9 @@ from talent_scout.brief_facts import (
 )
 from talent_scout.llm import get_structured_model
 from talent_scout.models import BriefDraft, MarketBrief
-from talent_scout.scoring import lowest_confidence
+from talent_scout.nodes import postings_needed
+from talent_scout.scoring import confidence_for, lowest_confidence
+from talent_scout.wording import count_of
 
 OUTLOOK_RULE = (
     "Hard to fill = high demand and a wide pay spread; Favourable = low demand and a pay spread that is not wide; "
@@ -37,13 +39,30 @@ MARKET_PAY_CAVEAT = "Adzuna's market-wide salary data includes its own salary es
 
 
 async def decide_outlook(state: dict) -> dict:
-    """Exactly one hiring outlook, decided by the fixed rule in scoring.decide_outlook (the model only explains it)."""
+    """Exactly one hiring outlook, decided by the fixed rule in scoring.decide_outlook (the model only explains it).
+
+    Its confidence follows the number of postings analysed, with the same thresholds as the insights.
+    """
     levels, signals = outlook_signals(state)
     label = scoring.decide_outlook(levels)
+    analysed = state.get("postings_analysed", len(state["postings"]))
+    confidence = confidence_for(analysed)
     return {
-        "outlook": {"label": label, "signals": signals, "rule": OUTLOOK_RULE},
-        "notes": [f"Outlook: {label} (demand {levels['demand']}, pay spread {levels['pay_spread']})."],
+        "outlook": {"label": label, "confidence": confidence, "postings": analysed, "signals": signals, "rule": OUTLOOK_RULE},
+        "notes": [
+            f"Outlook: {label}, {confidence} confidence (demand {levels['demand']}, pay spread {levels['pay_spread']})."
+        ],
     }
+
+
+def low_confidence_reason(state: dict) -> str:
+    """The reason for a Low-confidence outlook, written by Python so that it always says so."""
+    outlook = state["outlook"]
+    evidence = f"only {count_of(outlook['postings'], 'posting')}"
+    market_size = state["market_stats"]["adzuna_market"].get("market_size")
+    if market_size is not None:
+        evidence += f" and {count_of(market_size, 'open job')}"
+    return f"{outlook['label']} (Low confidence): {evidence}, so this is directional only."
 
 
 def brief_prompt_input(state: dict, facts: list[dict], recommendations: dict) -> str:
@@ -85,10 +104,16 @@ def draft_problems(draft: BriefDraft, allowed: set[float], required: list[str]) 
 
 
 def assemble_summary(model_summary: str, seniority: dict | None) -> str:
-    """The model's 1-2 sentences on demand and pay, plus Python's seniority sentence when a seniority was requested."""
+    """The model's 2 sentences on demand and pay, plus Python's seniority sentence when a seniority was requested."""
     if seniority and seniority["requested"]:
         return f"{model_summary.strip()} {seniority['text']}"
     return model_summary.strip()
+
+
+def fallback_summary(facts: list[dict]) -> str:
+    """Python's own 2 sentences (demand, then pay), used if the model's summary fails the number check."""
+    by_topic = {fact["topic"]: fact["statement"] for fact in facts}
+    return f"{by_topic.get('demand', by_topic['coverage'])} {by_topic['pay_disclosure']}"
 
 
 def seniority_insight(seniority: dict) -> dict:
@@ -134,11 +159,15 @@ async def write_brief(state: dict) -> dict:
     required = required_outlook_values(state)
     seniority = seniority_sentence(state)
 
+    low_outlook = outlook["confidence"] == "Low"  # Python writes that reason, so the model's isn't checked
+
     model = get_structured_model(BriefDraft)
     messages = [SystemMessage(prompts.WRITE_BRIEF), HumanMessage(brief_prompt_input(state, facts, recommendations))]
     draft: BriefDraft = await model.ainvoke(messages)
     notes = []
     problems = draft_problems(draft, allowed, required)
+    if low_outlook:
+        problems.pop("outlook_reason", None)
     if problems:
         listed = "; ".join(f"{part}: {', '.join(bad)}" for part, bad in problems.items())
         notes.append(f"Number check failed on the first draft ({listed}); the model was asked once more.")
@@ -151,6 +180,8 @@ async def write_brief(state: dict) -> dict:
         ]
         draft = await model.ainvoke(messages)
         problems = draft_problems(draft, allowed, required)
+        if low_outlook:
+            problems.pop("outlook_reason", None)
 
     action_points = []
     for number, point in enumerate(draft.action_points, start=1):
@@ -194,11 +225,13 @@ async def write_brief(state: dict) -> dict:
 
     model_summary = draft.summary
     if "summary" in problems:
-        model_summary = " ".join(fact["statement"] for fact in facts[:2])
-        notes.append("The summary had numbers not in the facts, so it was replaced by the first two facts.")
+        model_summary = fallback_summary(facts)
+        notes.append("The summary had numbers not in the facts, so it was replaced by the demand and pay facts.")
     summary = assemble_summary(model_summary, seniority)
     reason = draft.outlook_reason
-    if "outlook_reason" in problems:
+    if outlook["confidence"] == "Low":
+        reason = low_confidence_reason(state)
+    elif "outlook_reason" in problems:
         reason = fallback_outlook_reason(state, outlook["label"])
         notes.append("The outlook reason failed the checks twice, so Python wrote it from the signal values.")
     if not problems:
@@ -215,6 +248,7 @@ async def write_brief(state: dict) -> dict:
         requested_location=state["request"]["location"],
         data_area=state["data_area"],
         data_area_note=data_area_note(state),
+        few_postings_note=few_postings_note(state),
         generated_at=datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
         currency=state["currency"],
         currency_source=state["currency_source"],
@@ -233,6 +267,18 @@ async def write_brief(state: dict) -> dict:
         run_time_seconds=round(run_time, 1),
     )
     return {"brief": brief.model_dump(), "notes": notes}
+
+
+def few_postings_note(state: dict) -> str | None:
+    """Plain words when the run went on with fewer postings than it needs."""
+    count = len(state["postings"])
+    if count >= postings_needed(state):
+        return None
+    attempts = state.get("broaden_attempts", 0)
+    found = f"Only {count_of(count, 'posting')} found"
+    if attempts:
+        found += f" after {count_of(attempts, 'broader search', 'broader searches')}"
+    return f"{found}; treat findings as directional."
 
 
 def data_area_note(state: dict) -> str | None:

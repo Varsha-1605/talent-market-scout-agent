@@ -25,6 +25,7 @@ from talent_scout.scoring import (
     spread_level,
 )
 from talent_scout.skills import seniority_level
+from talent_scout.wording import count_of, verb
 
 CURRENCY_SIGNS = {"USD": "$", "GBP": "£", "EUR": "€"}
 MAX_SKILL_FACTS = 8
@@ -97,7 +98,7 @@ def build_facts(state: dict) -> list[dict]:
 
     add_fact(
         facts, "coverage",
-        f"We analysed {format_count(count)} job postings for {role} in {area}, posted in the last {plan['max_days_old']} days.",
+        f"We analysed {count_of(count, 'job posting')} for {role} in {area}, posted in the last {plan['max_days_old']} days.",
         count, "postings", confidence_for(count), FETCHED,
     )
 
@@ -105,7 +106,7 @@ def build_facts(state: dict) -> list[dict]:
     if market_size is not None:
         add_fact(
             facts, "demand",
-            f"Adzuna lists {format_count(market_size)} open jobs matching '{main_title}' in {area} (market-wide count).",
+            f"Adzuna lists {count_of(market_size, 'open job')} matching '{main_title}' in {area} (market-wide count).",
             market_size, "open jobs on Adzuna", confidence_for(market_size), MARKET,
         )
 
@@ -114,8 +115,8 @@ def build_facts(state: dict) -> list[dict]:
         add_fact(
             facts, "recency",
             f"{format_percent(recency['share_last_7_days'])} of the analysed postings "
-            f"({format_count(recency['posted_last_7_days'])}) were posted in the last 7 days; "
-            f"the median posting is {round(recency['median_age_days'])} days old.",
+            f"({format_count(recency['posted_last_7_days'])}) {verb(recency['posted_last_7_days'], 'was', 'were')} "
+            f"posted in the last 7 days; the median posting is {count_of(round(recency['median_age_days']), 'day')} old.",
             count, "postings", confidence_for(count), FETCHED,
         )
 
@@ -128,7 +129,7 @@ def build_facts(state: dict) -> list[dict]:
         else:
             statement = (
                 f"Disclosed annual pay: median {money['median']}; the middle 50% earn {money['low']} to "
-                f"{money['high']} ({format_count(band['disclosed'])} postings disclose pay)."
+                f"{money['high']} ({count_of(band['disclosed'], 'posting')} disclose pay)."
             )
             if band["disclosed"] >= MIN_PAY_POSTINGS_FOR_SPREAD:
                 statement += f" The pay spread is {format_percent(pay['pay_spread'])} of the median."
@@ -136,8 +137,8 @@ def build_facts(state: dict) -> list[dict]:
 
     add_fact(
         facts, "pay_disclosure",
-        f"{format_count(pay['disclosed'])} of {format_count(pay['postings'])} competing postings "
-        f"({format_percent(pay['disclosure_share'])}) show pay.",
+        f"{format_count(pay['disclosed'])} of {count_of(pay['postings'], 'competing posting')} "
+        f"({format_percent(pay['disclosure_share'])}) {'shows' if 1 in (pay['disclosed'], pay['postings']) else 'show'} pay.",
         count, "postings", confidence_for(count), FETCHED,
     )
 
@@ -145,7 +146,7 @@ def build_facts(state: dict) -> list[dict]:
     for skill in skill_facts[:MAX_SKILL_FACTS]:
         add_fact(
             facts, "skills",
-            f"{skill['skill']} is asked for in {format_count(skill['postings'])} of {format_count(analysed)} postings "
+            f"{skill['skill']} is asked for in {format_count(skill['postings'])} of {count_of(analysed, 'posting')} "
             f"({format_percent(skill['share'])}).",
             skill["postings"], f"postings asking for {skill['skill']}",
             cap_skill_confidence(confidence_for(skill["postings"]), skill["share"]), FETCHED,
@@ -167,7 +168,8 @@ def build_facts(state: dict) -> list[dict]:
         stated_total = sum(stated_counts(state.get("work_mode_shares")).values())
         add_fact(
             facts, "requested_work_mode",
-            f"{format_count(match['postings'])} of {format_count(analysed)} postings are {match['requested']}, as requested.",
+            f"{format_count(match['postings'])} of {count_of(analysed, 'posting')} "
+            f"{'is' if 1 in (match['postings'], analysed) else 'are'} {match['requested']}, as requested.",
             stated_total, "postings that state a work mode", confidence_for(stated_total), FETCHED,
         )
 
@@ -179,8 +181,8 @@ def build_facts(state: dict) -> list[dict]:
         biggest = max(range(len(buckets)), key=lambda i: buckets[i]["jobs"])
         add_fact(
             facts, "market_pay",
-            f"Adzuna's market-wide salary data covers {format_count(histogram['total_jobs'])} jobs, including Adzuna's "
-            f"own estimates; the largest group ({format_count(buckets[biggest]['jobs'])} jobs) is in the "
+            f"Adzuna's market-wide salary data covers {count_of(histogram['total_jobs'], 'job')}, including Adzuna's "
+            f"own estimates; the largest group ({count_of(buckets[biggest]['jobs'], 'job')}) is in the "
             f"{histogram_bracket(buckets, biggest, currency)} bracket. Context only, not the recommended band.",
             histogram["total_jobs"], "jobs on Adzuna", confidence_for(histogram["total_jobs"]), MARKET,
         )
@@ -213,8 +215,9 @@ def seniority_sentence(state: dict) -> dict | None:
             matching = stated.get(requested, 0)
             share = matching / total
             text = (
-                f"{'Only ' if share < 0.5 else ''}{format_count(matching)} of the {format_count(total)} postings "
-                f"that state a level ({format_percent(share)}) are {requested}-level, the level you asked for."
+                f"{'Only ' if share < 0.5 else ''}{format_count(matching)} of the {count_of(total, 'posting')} "
+                f"that {verb(total, 'states', 'state')} a level ({format_percent(share)}) "
+                f"{'is' if 1 in (matching, total) else 'are'} {requested}-level, the level you asked for."
             )
     elif total >= MEDIUM_CONFIDENCE_MIN_POSTINGS:
         level, n = max(stated.items(), key=lambda item: item[1])
@@ -278,7 +281,8 @@ def recommend_lead_skills(state: dict) -> dict:
         # Not a recommendation, but the top mentions are still shown as directional.
         return {"available": False, "skills": [{"skill": s["skill"], "postings": s["postings"]} for s in skills],
                 "postings_naming_skills": naming, "out_of": analysed, "confidence": "Low",
-                "note": f"Directional only: {format_count(naming)} of {format_count(analysed)} postings name a concrete "
+                "note": f"Directional only: {format_count(naming)} of {count_of(analysed, 'posting')} "
+                        f"{'names' if 1 in (naming, analysed) else 'name'} a concrete "
                         f"skill, fewer than the {MIN_POSTINGS_FOR_RECOMMENDATION} needed for a recommendation."}
     confidence = cap_skill_confidence(confidence_for(naming), skills[0]["share"])
     return {"available": True, "skills": [{"skill": s["skill"], "postings": s["postings"]} for s in skills],
@@ -291,10 +295,13 @@ def data_limits(state: dict) -> list[str]:
     work_modes = sum(stated_counts(state.get("work_mode_shares")).values())
     levels = sum(stated_counts(state.get("seniority_shares")).values())
     pay = state["market_stats"]["fetched_postings"]["pay"]
+    with_skills = state.get("postings_with_skills", 0)
     limits = [
         "Adzuna gives only the first 500 characters or so of each ad, so skills, work mode and seniority are "
-        f"under-counted: {format_count(state.get('postings_with_skills', 0))} of {format_count(analysed)} postings name "
-        f"a concrete skill, {format_count(work_modes)} state a work mode and {format_count(levels)} state a seniority level.",
+        f"under-counted: {format_count(with_skills)} of {count_of(analysed, 'posting')} "
+        f"{'names' if 1 in (with_skills, analysed) else 'name'} a concrete skill, {format_count(work_modes)} "
+        f"{verb(work_modes, 'states', 'state')} a work mode and {format_count(levels)} "
+        f"{verb(levels, 'states', 'state')} a seniority level.",
     ]
     if work_modes < MEDIUM_CONFIDENCE_MIN_POSTINGS:
         limits.append("Too few postings state a work mode to report work-mode shares.")
@@ -302,7 +309,8 @@ def data_limits(state: dict) -> list[str]:
         limits.append("Too few postings state a seniority level to report seniority shares.")
     if pay["excluded_predicted"]:
         limits.append(
-            f"{format_count(pay['excluded_predicted'])} postings show only Adzuna's salary estimate; these are left out of all pay figures."
+            f"{count_of(pay['excluded_predicted'], 'posting')} {verb(pay['excluded_predicted'], 'shows', 'show')} "
+            f"only Adzuna's salary estimate; {verb(pay['excluded_predicted'], 'it is', 'these are')} left out of all pay figures."
         )
     limits.append("Adzuna counts job postings (demand), not available candidates (supply).")
     return limits
@@ -316,13 +324,14 @@ def outlook_signals(state: dict) -> tuple[dict, list[dict]]:
     demand = demand_level(market_size)
     spread = spread_level(pay["pay_spread"], pay["disclosed"])
     if spread == "unknown":
-        spread_value = f"unknown: only {format_count(pay['disclosed'])} postings disclose pay"
+        disclosed = pay["disclosed"]
+        spread_value = f"unknown: only {count_of(disclosed, 'posting')} {verb(disclosed, 'discloses', 'disclose')} pay"
     else:
         spread_value = f"{format_percent(pay['pay_spread'])} of the median, from {format_count(pay['disclosed'])} disclosed salaries"
     signals = [
         {
             "name": "Demand (open jobs on Adzuna)",
-            "value": f"{format_count(market_size)} jobs" if market_size is not None else "unknown",
+            "value": count_of(market_size, "job") if market_size is not None else "unknown",
             "level": demand,
             "thresholds": f"high at {format_count(HIGH_DEMAND_MARKET_SIZE)} or more; low below {format_count(LOW_DEMAND_MARKET_SIZE)}",
             "source": MARKET,
@@ -358,9 +367,9 @@ def fallback_outlook_reason(state: dict, label: str) -> str:
     stats = state["market_stats"]
     pay = stats["fetched_postings"]["pay"]
     size = stats["adzuna_market"].get("market_size")
-    demand = f"{format_count(size)} open jobs is {demand_level(size)} demand" if size is not None else "demand is unknown"
+    demand = f"{count_of(size, 'open job')} is {demand_level(size)} demand" if size is not None else "demand is unknown"
     if spread_level(pay["pay_spread"], pay["disclosed"]) == "unknown":
-        spread = f"the pay spread is unknown with only {format_count(pay['disclosed'])} disclosed salaries"
+        spread = f"the pay spread is unknown with only {count_of(pay['disclosed'], 'disclosed salary', 'disclosed salaries')}"
     else:
         spread = f"the pay spread is {format_percent(pay['pay_spread'])} ({spread_level(pay['pay_spread'], pay['disclosed'])})"
     return f"{label}: {demand}, and {spread}."

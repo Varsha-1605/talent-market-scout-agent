@@ -86,11 +86,12 @@ def draft(summary: str, reason: str = "Demand is high and the pay spread is norm
     )
 
 
-def test_model_summary_must_be_one_or_two_sentences():
-    draft("One.")
+def test_model_summary_must_be_exactly_two_sentences():
     draft("One. Two.")
-    with pytest.raises(ValidationError):
-        draft("One. Two. Three.")
+    draft("St. Louis has 40 open jobs. The U.S. median is $95,000.")
+    for wrong in ("One.", "One. Two. Three."):
+        with pytest.raises(ValidationError):
+            draft(wrong)
 
 
 def test_outlook_reason_is_one_line():

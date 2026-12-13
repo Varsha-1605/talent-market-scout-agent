@@ -110,7 +110,8 @@ Numbers:
 
 Content:
 - Never mention seniority or experience levels anywhere: the brief adds its own seniority finding.
-- summary: 1 to 2 sentences on demand and pay only, each with its number. Name the area the data covers.
+- summary: exactly 2 sentences, each with its number: the first on demand, the second on pay (if little or no
+  pay is disclosed, say how many postings show it). Name the area the data covers.
   No filler sentence that only restates the outlook or says the data is partial.
 - insights: 3 to 7, each based on one or more facts (cite their ids, the main fact first). Say what the fact
   means for the client's hiring, not only the number. Keep facts from the Adzuna market-wide source and facts

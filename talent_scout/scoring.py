@@ -3,6 +3,8 @@
 The thresholds are the ones in docs/build_steps.md ("Fixed thresholds").
 """
 
+from talent_scout.wording import count_of, verb
+
 # Confidence tags: how many postings stand behind an insight.
 HIGH_CONFIDENCE_MIN_POSTINGS = 50
 MEDIUM_CONFIDENCE_MIN_POSTINGS = 15
@@ -70,7 +72,10 @@ def choose_salary_band(pay: dict | None) -> dict:
     }
     if disclosed < MIN_PAY_POSTINGS_FOR_SPREAD:
         band["confidence"] = "Low"
-        band["note"] = f"Salary band tagged Low: only {disclosed} postings disclose pay (fewer than {MIN_PAY_POSTINGS_FOR_SPREAD})."
+        band["note"] = (
+            f"Salary band tagged Low: only {count_of(disclosed, 'posting')} {verb(disclosed, 'discloses', 'disclose')} "
+            f"pay (fewer than {MIN_PAY_POSTINGS_FOR_SPREAD})."
+        )
     else:
         band["confidence"] = cap_pay_confidence(confidence_for(disclosed), pay["pay_spread"])
         band["note"] = None

@@ -75,7 +75,7 @@ Adzuna shows demand (job postings), not talent supply, so the outlook is based o
   - `finish_with_error`: sets `error` to a clear message
 - **Supported countries:** `ADZUNA_COUNTRIES` (Adzuna's country codes and names) in `settings.py`. `is_supported_country()` checks the resolved country.
 - **`graph.py`:** `build_graph()`, compiled with `MemorySaver`, with two conditional edges:
-  - `route_after_check`: clear → `plan_search`, unclear → `ask_clarifying_questions`, unsupported country → `finish_with_error`
+  - `route_after_check`: clear → `plan_search`, unclear → `ask_clarifying_questions` (even if the guessed country is unsupported), clear but unsupported country → `finish_with_error`
   - `route_after_clarify`: supported → `plan_search`, unsupported → `finish_with_error`
   - The error message lists the supported countries.
 - **`run_agent.py`:** an async CLI. It takes `"role, location"` or `--role/--location`, prints the questions, reads the answers and resumes with `Command(resume=...)`.
@@ -130,11 +130,11 @@ Adzuna shows demand (job postings), not talent supply, so the outlook is based o
 - **`tools.py`:**
   - `search_jobs` is the only `@tool` bound to the model. The model chooses the title, location, days and pages; the tool fetches its pages in parallel (`results_per_page=50`).
   - `use_cache` and the call budget (`max_calls`) are passed with `InjectedToolArg`, so the model can't change them.
-  - `fetch_salary_histogram()` is a plain Python fetch, not a tool: once per run, for the main title, through the same client, cache and budget. It's fixed market-wide context, never the recommended band. (In live runs the model never chose to call it as a tool, so we fetch it ourselves.)
+  - `fetch_salary_histogram()` is a plain Python fetch, not a tool: once per run, for the main title and the final search area (called by `compute_market_stats`), through the same client, cache and budget. It's fixed market-wide context, never the recommended band. (In live runs the model never chose to call it as a tool, so we fetch it ourselves.)
 - **`postings.py`:** `clean_posting()`, `dedupe_postings()` (by id, then by title + company + location) and `is_relevant()`.
 - **`fetch_postings`:**
-  - Sets aside 1 call for the histogram, binds `search_jobs`, shares the remaining calls out between the model's searches (`share_out_budget()`), and runs everything in parallel.
-  - Records `market_size` (Adzuna's `count`), the histogram, `adzuna_calls_used`, `cache_hits` and `adzuna_retries`.
+  - Keeps back 1 call for the histogram, binds `search_jobs`, shares the remaining calls out between the model's searches (`share_out_budget()`), and runs them in parallel.
+  - Records `market_size` (Adzuna's `count`), `adzuna_calls_used`, `cache_hits` and `adzuna_retries`.
   - If the model makes no tool call, it falls back to a default search from the plan and notes it.
   - With more relevant postings than the target (at most 500), it keeps the most recent ones (`keep_most_recent()`) and says so in the run notes.
 
@@ -161,7 +161,7 @@ Retries don't count against the run budget; they're counted separately.
 
 **Task:**
 - `route_after_fetch` returns one of four routes:
-  - `enough`: at least `MIN_RELEVANT_POSTINGS` = 30
+  - `enough`: at least `MIN_RELEVANT_POSTINGS` = 30, or the plan's target if that is smaller
   - `broaden`: too few, and fewer than 2 attempts used
   - `continue_with_few`: attempts used up; this is noted
   - `fail`: 0 postings, or an API error with no postings
@@ -215,16 +215,16 @@ Retries don't count against the run budget; they're counted separately.
 
 **Task:**
 - `send_batches()` conditional edge: returns one `Send("analyse_batch", {...})` per 50 postings.
-- `analyse_batch` node: gpt-4o-mini via `get_structured_model(BatchAnalysis, use_fast_model=True)`. In the same call, it returns for each posting:
+- `analyse_batch` node: the main model (gpt-4o), with the fast model as fallback (`ANALYSIS_USES_FAST_MODEL = False`), via `get_structured_model(BatchAnalysis, ...)`. In the same call, it returns for each posting:
   - its skills
   - `work_mode`: remote, hybrid, on-site or unknown
   - `seniority`: entry, mid, senior or unknown
 - **Skill names (no hand-written alias list, so it works for any role):**
   - Python first gives each name a matching key (`skill_key()`: lower case, no spaces or punctuation; `+` and `#` kept so C++ and C# differ). Names with the same key become one, shown in their most common spelling.
-  - Then one gpt-4o-mini call (`SkillGroups`) gets the unique names of this run and groups spelling variants and synonyms under one display name. For each member it states the relation to the display name: spelling, abbreviation, full_name, version, part_of or related.
+  - Then one call to the same model (`SkillGroups`) gets the unique names of this run and groups spelling variants and synonyms under one display name. For each member it states the relation to the display name: spelling, abbreviation, full_name, version, part_of or related.
   - `check_skill_groups()` in Python: a display name that isn't one of the input names is rejected; unknown members are ignored; members marked part_of or related are not merged; a name placed in two groups stays separate; names left out stay as their own skill. If the call fails, only the Python keys are used, and this is noted.
   - `count_skills()` then counts each skill once per posting. The run notes list every merge and every rejected one.
-- **Pay written in the posting text:** the same gpt-4o-mini call also returns `stated_pay` for each posting, only when pay is explicitly written. It has min, max, period (year/month/hour/unknown), currency, and `pay_quote`, the exact text it came from (e.g. "CTC 6-10 LPA"); otherwise null.
+- **Pay written in the posting text:** the same batch call also returns `stated_pay` for each posting, only when pay is explicitly written. It has min, max, period (year/month/hour/unknown), currency, and `pay_quote`, the exact text it came from (e.g. "CTC 6-10 LPA"); otherwise null.
   - Python accepts it only if `pay_quote` appears word for word in that posting's title or description (case and extra spaces ignored), and only for postings without real (non-predicted) Adzuna pay.
   - Python then parses the quote itself with `parse_pay_quote()` in `salary.py`, handling LPA, lakh, crore, k and ranges, and normalises it with `normalise_salary()`. The numbers come from the quoted text, not from the model.
   - Pay stats count it as disclosed pay with source "posting text". The run notes show how many postings got pay this way and how many quotes were rejected.
@@ -276,7 +276,7 @@ Added while building: `parse_pay_quote()` skips numbers followed by "years" or "
 
 **Task:**
 - **`scoring.py`:** the constants above, `confidence_for(posting_count)`, the consistency caps (`cap_pay_confidence()`, `cap_skill_confidence()`) and `decide_outlook(signals)`.
-- **`BriefDraft.summary`:** the model writes 1–2 sentences on demand and pay only (a Pydantic validator counts sentences; a failure triggers the built-in retry). When a seniority was requested, Python appends its templated seniority sentence, so the brief's summary has 2–3 sentences.
+- **`BriefDraft.summary`:** the model writes exactly 2 sentences, on demand and pay only (a Pydantic validator counts sentences; a failure triggers the built-in retry). When a seniority was requested, Python appends its templated seniority sentence, so the brief's summary has 2–3 sentences.
 - **Seniority is written by Python only** (`seniority_sentence()`), never by the model: requested → "Only 13 of the 212 postings that state a level (6%) are mid-level, the level you asked for."; not requested → "Of the 24 postings that state a level, 21 (88%) are senior." (with 15 or more stated). When most stated levels differ from the requested one, the salary band gets a caveat.
 - **Structured recommendations** (`Recommendations` in `models.py`, built in Python): job title (the title variant most postings use, with the count and a note that the plan fetched more pages for the main title), salary band ("Recommended" at Medium/High, "Indicative" at Low), and 3–5 skills to lead the job description with (directional only when fewer than 15 postings name a skill). Then at most 2 action points for the job ad, written by the model, each tied to a fact; a recommendation never rests on fewer than 15 postings.
 - **brief.md sections:** summary, outlook (signals with value, thresholds and source), recommendations, key insights, market-wide context (Adzuna), detail tables, data limits, exchange rate (only when a conversion happened), and a short client-facing "How this brief was made". The full technical log is in `brief.json` only.
@@ -306,7 +306,7 @@ Added while building: `parse_pay_quote()` skips numbers followed by "years" or "
 - [x] Unit tests: `decide_outlook` returns each of the three labels for clear signal sets, and treats an unknown spread correctly
 - [x] Unit tests for the consistency caps: a wide pay spread caps a 60-posting pay insight at Medium; a skill with a 15% share caps a 60-posting skill insight at Medium; a 25% share stays High
 - [x] Unit tests for `choose_salary_band()`: 20 disclosing postings give a band from fetched postings with the normal rules; 8 give a Low band and a run note; 0 give "not enough disclosed pay" and no band; the histogram is never used
-- [x] Unit test: `BriefDraft` accepts a 1- or 2-sentence model summary and rejects 3; Python's summary assembly adds the seniority sentence only when a seniority was requested
+- [x] Unit test: `BriefDraft` accepts exactly 2 sentences from the model and rejects 1 or 3; Python's summary assembly adds the seniority sentence only when a seniority was requested
 - [x] Unit tests: both seniority templates (requested and not requested, no "scarcity"); no seniority fact goes to the model
 - [x] Unit tests: job title, salary band status and seniority caveat, lead skills (directional below 15), outlook reason must cite actual values
 - [x] Unit test: a draft that uses only fact numbers, plus "top 5" and "2–3", passes the number check
@@ -348,6 +348,30 @@ Added while building: `parse_pay_quote()` skips numbers followed by "years" or "
 **Summary:**
 - **Wanted:** paused runs and saved preferences survive a restart through Neon Postgres, and the app still runs without a database.
 - **Got:** as wanted. On Neon, a paused Texas run resumed in a new process with `--thread-id`, and a saved USD preference was used by a new Bangalore run. Without a database the app warns and a full run works in memory. 125 unit tests pass.
+
+---
+
+## Fixes before step 10
+
+**Task:**
+- "Enough postings" is `min(MIN_RELEVANT_POSTINGS, target)`, so a small target doesn't force broadening.
+- `few_postings_note` at the top of `brief.md` when the run continued with too few postings.
+- The model's summary is exactly 2 sentences; Python adds the seniority sentence only when one was requested.
+- The salary histogram is fetched in `compute_market_stats`, for the final data area.
+- An unclear request is asked about before the country check.
+- Resuming a run cut off mid-step shows a clear message.
+- This file and `.env.example` name the model that batch analysis and skill grouping really use.
+- The outlook has its own confidence tag from the number of postings analysed (High 50 or more, Medium 15–49, Low below 15). When it is Low, Python writes the reason and says it is directional only.
+- Templated text agrees in number ("1 job", "1 posting").
+
+**Expected:**
+- [x] Unit tests in `tests/test_fixes.py` pass, with all earlier tests
+- [x] Live: a niche request ("Nurse, Shimla") says in `brief.md` that there were too few postings
+- [x] Live: "Accountant, Georgia" asks a question instead of stopping with an error
+
+**Summary:**
+- **Wanted:** the brief and routing do what the assessment asks in the edge cases found on review.
+- **Got:** as wanted. Nurse, Shimla noted "Only 1 posting found after 2 broader searches" at the top of the brief, with the histogram for Himachal Pradesh; Physiotherapist, Shimla found 0 postings, so it stopped without a brief. Georgia asked which one and reached the plan (the model guessed "us" that time; the unsupported-guess path is covered by a unit test). A Low-confidence outlook on "Data Engineer, Indore" (6 postings) says it is directional only. 140 unit tests pass.
 
 ---
 
@@ -472,7 +496,7 @@ Added while building: `parse_pay_quote()` skips numbers followed by "years" or "
 - The per-IP limit uses the connecting IP. Behind a proxy or a shared network, users share one limit.
 - LLM and Adzuna calls are checked by live runs, not by mocked tests (except the Adzuna client's retry and cache tests).
 - The Adzuna API Access plan allows 500 calls a day, so about 20 full runs a day.
-- Work mode and seniority are read by gpt-4o-mini from short descriptions, so many postings may come out as "unknown".
+- Work mode and seniority are read from short descriptions, so many postings may come out as "unknown".
 - Only countries Adzuna covers are supported. Others end with a clear message.
 - With few postings that disclose pay, the salary band is tagged Low or left out. We don't fill it from Adzuna's estimates.
 - Pay trends over time aren't covered.

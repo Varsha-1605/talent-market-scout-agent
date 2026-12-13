@@ -46,11 +46,15 @@ async def test_currency_order(monkeypatch, request_currency, saved, expected):
     async def fake_rate(from_currency, to_currency):
         return {"from": from_currency, "to": to_currency, "rate": 1.0, "source": "test", "date": "2026-12-11"}
 
+    async def fake_histogram(what, where, country, use_cache):
+        return {"histogram": None, "calls": 0, "cache_hits": 0, "retries": 0, "errors": []}
+
     monkeypatch.setattr(nodes, "get_rate", fake_rate)
+    monkeypatch.setattr(nodes, "fetch_salary_histogram", fake_histogram)
     state = {
         "request": {"currency": request_currency},
         "preferences": saved,
-        "search_plan": {"country_code": "in"},
+        "search_plan": {"country_code": "in", "location": "Bangalore", "title_variants": ["Data Analyst"]},
         "postings": [],
     }
     update = await nodes.compute_market_stats(state)
