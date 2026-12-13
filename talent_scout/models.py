@@ -69,7 +69,9 @@ class SearchPlan(BaseModel):
     title_variants: list[str] = Field(
         min_length=1, max_length=5, description="1 to 5 job titles employers use for this role, most common first."
     )
-    location: str = Field(description="Where to search, as Adzuna would understand it.")
+    location: str = Field(
+        description="Where to search, as Adzuna would understand it. Empty string for the whole country."
+    )
     country_code: str = Field(description="Two-letter lowercase ISO country code.")
     max_days_old: int = Field(ge=1, le=90, description="Only postings from the last N days (1 to 90).")
     target_postings: int = Field(ge=10, le=500, description="How many postings to aim for (10 to 500).")

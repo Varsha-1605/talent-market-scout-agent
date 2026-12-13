@@ -31,11 +31,13 @@ class AgentState(TypedDict, total=False):
     plan_edits: list[str]  # edits the user made at pause 2, e.g. "max_days_old: 30 -> 60"
 
     # Fetch
+    broaden_attempts: int  # 0 to 2; drives route_after_fetch
     adzuna_calls_used: int  # real Adzuna calls so far, checked against MAX_ADZUNA_CALLS_PER_RUN
     cache_hits: int  # Adzuna responses served from the 24-hour disk cache
     adzuna_retries: int  # retries after 429, 5xx or timeouts
     fetch_errors: list[str]  # Adzuna errors from the latest fetch (empty if none)
     postings: list[dict]  # relevant postings, de-duplicated, across all fetches
+    data_area: str  # the area the fetched data covers (may be wider than the request after broadening)
     market_size: int | None  # Adzuna's total count of matching jobs (market-wide, not what we fetched)
     salary_histogram: dict | None  # Adzuna's market-wide salary histogram {salary bucket: job count}, local currency
 

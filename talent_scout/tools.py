@@ -43,7 +43,8 @@ async def search_jobs(
     if where:
         params["where"] = where
     pages = max(1, min(pages, MAX_PAGES_PER_SEARCH, max_calls))
-    report = {"what": what, "count": 0, "postings": [], "calls": 0, "cache_hits": 0, "retries": 0, "errors": []}
+    # count stays None unless page 1 succeeds, so a failed search never reports "0 jobs".
+    report = {"what": what, "count": None, "postings": [], "calls": 0, "cache_hits": 0, "retries": 0, "errors": []}
     if max_calls < 1:
         report["errors"].append(f"No Adzuna calls left in this run's budget for '{what}'.")
         return report
@@ -53,6 +54,7 @@ async def search_jobs(
         try:
             data, from_cache, retries = await adzuna_get(f"{country.lower()}/search/1", params, use_cache, client)
         except AdzunaError as error:
+            report["calls"] += 1  # the failed call still used Adzuna quota
             report["errors"].append(str(error))
             return report
         add_page(report, data, from_cache, retries)
@@ -66,6 +68,7 @@ async def search_jobs(
         )
     for result in results:
         if isinstance(result, Exception):
+            report["calls"] += 1
             report["errors"].append(str(result))
         else:
             add_page(report, *result)
@@ -93,6 +96,7 @@ async def fetch_salary_histogram(what: str, where: str, country: str, use_cache:
         try:
             data, from_cache, retries = await adzuna_get(f"{country.lower()}/histogram", params, use_cache, client)
         except AdzunaError as error:
+            report["calls"] += 1
             report["errors"].append(str(error))
             return report
     report["histogram"] = data.get("histogram") or {}

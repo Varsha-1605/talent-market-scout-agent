@@ -55,7 +55,19 @@ Write:
 - max_days_old: 30 unless the request suggests otherwise.
 - target_postings: 500 for common roles; fewer only if the role is clearly niche."""
 
-FETCH_POSTINGS = """You fetch job postings for an approved search plan by calling the search_jobs tool.
+BROADEN_SEARCH = """The last job search found too few relevant postings. Revise the search plan to find more.
+
+You get the current plan, how many relevant postings it found, and which broadening attempt this is.
+- Attempt 1: raise max_days_old (e.g. 30 -> 90, at most 90) and add title variants that are other names for
+  the same job (at most 5 in total). Keep the location.
+- Attempt 2: also widen the location by exactly ONE level, to the next area up:
+    a city becomes the state or region it is in, written out by name
+      (Shimla -> "Himachal Pradesh", Austin -> "Texas", Manchester -> "Greater Manchester");
+    only a location that is already a state or region becomes the whole country (location = empty string).
+  Never go from a city straight to the whole country.
+Keep the country code and target_postings unchanged. Never add neighbouring jobs or seniority levels."""
+
+FETCH_POSTINGS ="""You fetch job postings for an approved search plan by calling the search_jobs tool.
 Do not answer in text: only make tool calls.
 
 Call search_jobs once for each title variant in the plan, with the plan's location, country code and max_days_old.

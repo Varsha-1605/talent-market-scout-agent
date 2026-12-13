@@ -164,17 +164,20 @@ Retries don't count against the run budget; they're counted separately.
   - `broaden`: too few, and fewer than 2 attempts used
   - `continue_with_few`: attempts used up; this is noted
   - `fail`: 0 postings, or an API error with no postings
-- `broaden_search` node: the model revises the plan. Attempt 1 widens the date range and adds title variants; attempt 2 drops the city. Each change is noted.
-- The `fail` route reuses `finish_with_error` from step 1.
+- `broaden_search` node: the model revises the plan. Attempt 1 widens the date range and adds title variants; Python keeps its location unchanged. Attempt 2 widens the location by exactly one level (a city becomes its state or region, e.g. Shimla → Himachal Pradesh; a state or region becomes the whole country). Python keeps the country and target unchanged. Each change is noted.
+- `data_area` (state) records which area the final data covers. When it is wider than the request, the run notes say so (e.g. "Data covers Himachal Pradesh, not only Shimla"), and the brief will too (step 8).
+- The `fail` route reuses `finish_with_error` from step 1, which now explains an Adzuna failure or "no postings found".
+- `fetch_postings` calls `route_after_fetch` on its own result to write the "continuing with only N postings" note, so the rule lives in one place.
+- Until step 5, `enough` and `continue_with_few` go to END.
 
 **Expected:**
-- [ ] Unit tests for `route_after_fetch` cover all four routes, including the limit of 2 attempts and a budget that has run out
-- [ ] A niche live request (for example "Underwater Welder, Shimla") broadens at most twice, then continues or fails with a clear message, and the notes list each broadening step
-- [ ] An Adzuna failure (wrong key in a test environment, or a fake transport) ends with `error` set and no crash
+- [x] Unit tests for `route_after_fetch` cover all four routes, including the limit of 2 attempts and a budget that has run out
+- [x] A niche live request (for example "Underwater Welder, Shimla") broadens at most twice, then continues or fails with a clear message, and the notes list each broadening step
+- [x] An Adzuna failure (wrong key in a test environment, or a fake transport) ends with `error` set and no crash
 
 **Summary:**
 - **Wanted:** too few postings lead to at most two broader searches, then the run continues honestly or fails cleanly.
-- **Got:**
+- **Got:** as wanted. Underwater Welder, Shimla broadened twice and stopped with a clear message; Nurse, Shimla widened Shimla → Himachal Pradesh and continued with a coverage note and a few-postings note; a wrong key stopped at once with Adzuna's 401, without broadening. 36 unit tests pass.
 
 ---
 
@@ -285,6 +288,7 @@ Retries don't count against the run budget; they're counted separately.
 - [ ] Unit test: a draft with a made-up number (for example "₹18 lakh" when it isn't in the facts) fails the check
 - [ ] A live run writes a valid JSON brief and readable Markdown: summary, insights with confidence and counts, recommendations, exactly one outlook with its reason, run notes, and the exchange rate with its source and date
 - [ ] Fetched-postings numbers and market-wide numbers are labelled separately in both files
+- [ ] The brief states which area the data covers (`data_area`), and says so plainly when broadening widened it
 - [ ] The brief has work-mode and seniority insights with confidence tags
 - [ ] **Run notes check:** run notes list the questions asked and answers given, plan edits, the number of postings analysed, assumptions made, broadening attempts, Adzuna retries, cache use, any dropped insights and the total run time
 - [ ] The outlook reason is a single line (a Pydantic check: one sentence, no line breaks)

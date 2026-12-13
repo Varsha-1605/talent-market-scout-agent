@@ -33,7 +33,14 @@ def describe_request(request: dict) -> str:
 
 async def load_preferences(state: dict) -> dict:
     """Load the user's saved preferences (empty until the Store is added in step 9)."""
-    return {"preferences": {}, "adzuna_calls_used": 0, "cache_hits": 0, "adzuna_retries": 0, "postings": []}
+    return {
+        "preferences": {},
+        "broaden_attempts": 0,
+        "adzuna_calls_used": 0,
+        "cache_hits": 0,
+        "adzuna_retries": 0,
+        "postings": [],
+    }
 
 
 MAX_CLARIFYING_QUESTIONS = 3
@@ -242,9 +249,11 @@ async def fetch_postings(state: dict) -> dict:
         errors.extend(report["errors"])
         if "postings" in report:
             new_postings.extend(report["postings"])
-            counts_by_title[report["what"]] = report["count"]
+            if report["count"] is not None:
+                counts_by_title[report["what"]] = report["count"]
         elif report["histogram"] is not None:
             histogram = report["histogram"]
+    errors = list(dict.fromkeys(errors))  # the same error from several calls is listed once
 
     unique_new = dedupe_postings(new_postings)
     relevant_new = [posting for posting in unique_new if is_relevant(posting["title"], plan["title_variants"])]
@@ -262,7 +271,7 @@ async def fetch_postings(state: dict) -> dict:
             f"Kept the {len(all_postings)} most recent of {len(all_relevant)} relevant postings "
             f"(target: {plan['target_postings']})."
         )
-    if need_histogram:
+    if need_histogram and histogram is not None:
         notes.append(f"Fetched Adzuna's market-wide salary histogram for '{main_title}' (context only).")
     if cache_hits:
         notes.append(f"Used the 24-hour cache for {cache_hits} Adzuna requests.")
@@ -272,7 +281,7 @@ async def fetch_postings(state: dict) -> dict:
             "(market-wide count, separate from the postings we fetched)."
         )
     notes.extend(f"Adzuna error: {error}" for error in errors)
-    return {
+    update = {
         "postings": all_postings,
         "market_size": market_size,
         "salary_histogram": histogram,
@@ -280,19 +289,98 @@ async def fetch_postings(state: dict) -> dict:
         "cache_hits": state.get("cache_hits", 0) + cache_hits,
         "adzuna_retries": state.get("adzuna_retries", 0) + retries,
         "fetch_errors": errors,
-        "notes": notes,
     }
+    # Which area the data covers: the plan's location, which broadening may have widened.
+    country_name = ADZUNA_COUNTRIES.get(plan["country_code"], plan["country_code"])
+    update["data_area"] = plan["location"] or f"the whole of {country_name}"
+
+    # Use the same rule as the graph's routing to write notes when this is the last fetch.
+    route = route_after_fetch({**state, **update})
+    if route in ("enough", "continue_with_few") and plan["location"] != state["location"]:
+        notes.append(f"Data covers {update['data_area']}, not only {state['location']} (the search was widened).")
+    if route == "continue_with_few":
+        notes.append(
+            f"Only {len(all_postings)} relevant posting(s) after {state.get('broaden_attempts', 0)} broader searches "
+            f"(we aim for at least {MIN_RELEVANT_POSTINGS}); continuing with what we have, so treat the brief as directional."
+        )
+    return {**update, "notes": notes}
+
+
+MIN_RELEVANT_POSTINGS = 30  # fewer than this after a fetch -> broaden the search
+MAX_BROADEN_ATTEMPTS = 2
+
+
+def route_after_fetch(state: dict) -> str:
+    """Enough-postings decision after each fetch.
+
+    enough            -> at least MIN_RELEVANT_POSTINGS, analyse them
+    fail              -> 0 postings and Adzuna errors (broadening cannot fix an outage or a bad key),
+                         or 0 postings with no attempts or calls left
+    broaden           -> too few, with broadening attempts and Adzuna calls left
+    continue_with_few -> too few but nothing left to try; analyse what we have
+    """
+    count = len(state.get("postings", []))
+    if count >= MIN_RELEVANT_POSTINGS:
+        return "enough"
+    if count == 0 and state.get("fetch_errors"):
+        return "fail"
+    can_broaden = (
+        state.get("broaden_attempts", 0) < MAX_BROADEN_ATTEMPTS
+        and state.get("adzuna_calls_used", 0) < MAX_ADZUNA_CALLS_PER_RUN
+    )
+    if can_broaden:
+        return "broaden"
+    if count == 0:
+        return "fail"
+    return "continue_with_few"
+
+
+async def broaden_search(state: dict) -> dict:
+    """Ask the LLM to widen the plan: attempt 1 widens dates and titles, attempt 2 also widens the location."""
+    plan = state["search_plan"]
+    attempt = state.get("broaden_attempts", 0) + 1
+    situation = (
+        f"Broadening attempt {attempt} of {MAX_BROADEN_ATTEMPTS}.\n"
+        f"Relevant postings found so far: {len(state.get('postings', []))}.\n"
+        f"Current plan:\n{json.dumps(plan, indent=2)}"
+    )
+    model = get_structured_model(SearchPlan)
+    revised: SearchPlan = await model.ainvoke([SystemMessage(prompts.BROADEN_SEARCH), HumanMessage(situation)])
+    new_plan = revised.model_dump()
+    # Python keeps what must not change, whatever the model wrote.
+    new_plan["country_code"] = plan["country_code"]
+    new_plan["target_postings"] = plan["target_postings"]
+    if attempt == 1:
+        new_plan["location"] = plan["location"]  # only attempt 2 widens the area
+
+    changes = [f"{field}: {plan[field]!r} -> {new_plan[field]!r}" for field in plan if plan[field] != new_plan[field]]
+    note = f"Broadening attempt {attempt}: " + ("; ".join(changes) if changes else "the model made no change.")
+    return {"search_plan": new_plan, "broaden_attempts": attempt, "notes": [note]}
 
 
 async def finish_with_error(state: dict) -> dict:
     """End the run with a clear message instead of a brief."""
     if state.get("error"):
         return {}
-    code = state.get("country_code") or "unknown"
+    if not is_supported_country(state.get("country_code")):
+        code = state.get("country_code") or "unknown"
+        return {
+            "error": (
+                f"The location '{state.get('location')}' is in a country Adzuna does not cover ({code}). "
+                f"Supported countries: {supported_countries_text()}."
+            )
+        }
+    if state.get("fetch_errors"):
+        return {
+            "error": "Could not get postings from Adzuna, so no brief was written. "
+            "Adzuna said: " + " | ".join(state["fetch_errors"])
+        }
+    plan = state.get("search_plan", {})
     return {
         "error": (
-            f"The location '{state.get('location')}' is in a country Adzuna does not cover ({code}). "
-            f"Supported countries: {supported_countries_text()}."
+            f"No relevant postings found for {', '.join(plan.get('title_variants', []))} "
+            f"in {plan.get('location') or 'the whole country'} after {state.get('broaden_attempts', 0)} "
+            "broader searches, so no brief was written."
         )
     }
 
