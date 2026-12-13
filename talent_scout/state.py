@@ -54,6 +54,13 @@ class AgentState(TypedDict, total=False):
     seniority_shares: dict  # entry / mid / senior / unknown -> postings, share
     requested_seniority_matches: dict | None  # postings matching the requested seniority, if one was given
     requested_work_mode_matches: dict | None  # postings matching the requested work mode, if one was given
+    postings_analysed: int  # postings the model returned an analysis for
+    postings_with_skills: int  # analysed postings that name at least one concrete skill
+
+    # Outlook and brief
+    run_started_at: float  # Unix time, set by load_preferences; the brief records the total run time
+    outlook: dict  # label (decided in Python), signals with value, level and source
+    brief: dict  # MarketBrief as a dict
 
     # Collected along the way (each node adds to these)
     assumptions: Annotated[list[str], operator.add]

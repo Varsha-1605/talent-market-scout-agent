@@ -1,0 +1,287 @@
+"""The last two nodes: decide_outlook (Python rule) and write_brief (facts -> draft -> checks -> assembly)."""
+
+import time
+from datetime import datetime, timezone
+
+from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
+
+from talent_scout import prompts, scoring
+from talent_scout.brief_facts import (
+    MIN_POSTINGS_FOR_RECOMMENDATION,
+    allowed_numbers,
+    build_facts,
+    check_numbers_in_text,
+    data_limits,
+    display_role,
+    fallback_outlook_reason,
+    outlook_signals,
+    recommend_job_title,
+    recommend_lead_skills,
+    recommend_salary_band,
+    required_outlook_values,
+    seniority_sentence,
+)
+from talent_scout.llm import get_structured_model
+from talent_scout.models import BriefDraft, MarketBrief
+from talent_scout.scoring import lowest_confidence
+
+OUTLOOK_RULE = (
+    "Hard to fill = high demand and a wide pay spread; Favourable = low demand and a pay spread that is not wide; "
+    "Competitive = everything else."
+)
+# A request detail the client named must appear in the insights; Python adds it if the model leaves it out.
+# (Seniority never goes to the model: Python writes it from a template, see seniority_sentence.)
+MUST_COVER_TOPICS = ("requested_work_mode",)
+# Added by Python to any insight using Adzuna's market-wide salary data that doesn't already say so.
+MARKET_PAY_CAVEAT = "Adzuna's market-wide salary data includes its own salary estimates."
+
+
+async def decide_outlook(state: dict) -> dict:
+    """Exactly one hiring outlook, decided by the fixed rule in scoring.decide_outlook (the model only explains it)."""
+    levels, signals = outlook_signals(state)
+    label = scoring.decide_outlook(levels)
+    return {
+        "outlook": {"label": label, "signals": signals, "rule": OUTLOOK_RULE},
+        "notes": [f"Outlook: {label} (demand {levels['demand']}, pay spread {levels['pay_spread']})."],
+    }
+
+
+def brief_prompt_input(state: dict, facts: list[dict], recommendations: dict) -> str:
+    lines = [
+        f"Role: {display_role(state['role'])}",
+        f"Requested location: {state['request']['location']}",
+        f"Data covers: {state['data_area']}",
+        "",
+        "Facts (use only these numbers):",
+    ]
+    lines += [
+        f"[{fact['id']}] ({fact['topic']}; {fact['source']}; confidence {fact['confidence']}; "
+        f"{fact['postings']} {fact['basis']}) {fact['statement']}"
+        for fact in facts
+    ]
+    outlook = state["outlook"]
+    lines += ["", f"Outlook label (already decided): {outlook['label']}", f"Rule: {outlook['rule']}", "Signals:"]
+    lines += [
+        f"- {signal['name']}: {signal['value']} -> {signal['level']} (thresholds: {signal['thresholds']}; {signal['source']})"
+        for signal in outlook["signals"]
+    ]
+    band = recommendations["salary_band"]
+    lines += ["", "Already in the brief as structured recommendations (do not repeat them as action points):",
+              f"- job title: {recommendations['job_title']['title'] or 'none'}",
+              f"- salary band: {band['status']}",
+              f"- lead skills: {', '.join(s['skill'] for s in recommendations['lead_skills']['skills']) or 'none'}"]
+    return "\n".join(lines)
+
+
+def draft_problems(draft: BriefDraft, allowed: set[float], required: list[str]) -> dict[str, list[str]]:
+    """Per part of the draft: numbers not in the facts; for the outlook reason, also actual values it fails to cite."""
+    parts = {"summary": draft.summary, "outlook_reason": draft.outlook_reason}
+    parts.update({f"insight {n}": insight.text for n, insight in enumerate(draft.insights, start=1)})
+    parts.update({f"action point {n}": point.text for n, point in enumerate(draft.action_points, start=1)})
+    problems = {name: check_numbers_in_text(text, allowed) for name, text in parts.items()}
+    missing = [value for value in required if value not in draft.outlook_reason]
+    problems["outlook_reason"] += [f"does not cite {value}" for value in missing]
+    return {name: bad for name, bad in problems.items() if bad}
+
+
+def assemble_summary(model_summary: str, seniority: dict | None) -> str:
+    """The model's 1-2 sentences on demand and pay, plus Python's seniority sentence when a seniority was requested."""
+    if seniority and seniority["requested"]:
+        return f"{model_summary.strip()} {seniority['text']}"
+    return model_summary.strip()
+
+
+def seniority_insight(seniority: dict) -> dict:
+    return {
+        "text": seniority["text"],
+        "confidence": seniority["confidence"],
+        "postings": seniority["postings"],
+        "basis": "postings that state a level",
+        "sources": ["fetched_postings"],
+        "fact_ids": [],
+    }
+
+
+def cited_facts(fact_ids: list[int], facts_by_id: dict) -> list[dict]:
+    return [facts_by_id[fact_id] for fact_id in fact_ids if fact_id in facts_by_id]
+
+
+def tagged(text: str, used: list[dict]) -> dict:
+    """Text plus the confidence (lowest of its facts), count and basis (its main, first-cited fact), and sources."""
+    return {
+        "text": text,
+        "confidence": lowest_confidence([fact["confidence"] for fact in used]),
+        "postings": used[0]["postings"],
+        "basis": used[0]["basis"],
+        "sources": sorted({fact["source"] for fact in used}),
+        "fact_ids": [fact["id"] for fact in used],
+    }
+
+
+async def write_brief(state: dict) -> dict:
+    """Facts (Python) -> draft (model) -> number check, one re-ask -> drop what still fails -> assemble (Python)."""
+    facts = build_facts(state)
+    facts_by_id = {fact["id"]: fact for fact in facts}
+    outlook = state["outlook"]
+    recommendations = {
+        "job_title": recommend_job_title(state),
+        "salary_band": recommend_salary_band(state),
+        "lead_skills": recommend_lead_skills(state),
+    }
+    allowed = allowed_numbers(
+        [fact["statement"] for fact in facts] + [f"{s['value']} {s['thresholds']}" for s in outlook["signals"]]
+    )
+    required = required_outlook_values(state)
+    seniority = seniority_sentence(state)
+
+    model = get_structured_model(BriefDraft)
+    messages = [SystemMessage(prompts.WRITE_BRIEF), HumanMessage(brief_prompt_input(state, facts, recommendations))]
+    draft: BriefDraft = await model.ainvoke(messages)
+    notes = []
+    problems = draft_problems(draft, allowed, required)
+    if problems:
+        listed = "; ".join(f"{part}: {', '.join(bad)}" for part, bad in problems.items())
+        notes.append(f"Number check failed on the first draft ({listed}); the model was asked once more.")
+        messages += [
+            AIMessage(draft.model_dump_json()),
+            HumanMessage(
+                f"Problems: {listed}. Rewrite the brief using only numbers copied exactly from the facts and signals, "
+                "and make the outlook reason cite the signals' actual values. Do not calculate new numbers."
+            ),
+        ]
+        draft = await model.ainvoke(messages)
+        problems = draft_problems(draft, allowed, required)
+
+    action_points = []
+    for number, point in enumerate(draft.action_points, start=1):
+        used = cited_facts(point.fact_ids, facts_by_id)
+        if f"action point {number}" in problems:
+            notes.append(f"Dropped an action point with numbers not in the facts: {point.text}")
+        elif not used:
+            notes.append(f"Dropped an action point that cited no known fact: {point.text}")
+        elif min(fact["postings"] for fact in used) < MIN_POSTINGS_FOR_RECOMMENDATION:
+            notes.append(f"Dropped an action point resting on fewer than {MIN_POSTINGS_FOR_RECOMMENDATION} postings: {point.text}")
+        else:
+            entry = tagged(point.text, used)
+            entry.pop("sources")
+            action_points.append(entry)
+    recommendations["action_points"] = action_points
+    used_by_action_points = {fact_id for point in action_points for fact_id in point["fact_ids"]}
+
+    insights = []
+    for number, insight in enumerate(draft.insights, start=1):
+        used = cited_facts(insight.fact_ids, facts_by_id)
+        if f"insight {number}" in problems:
+            notes.append(f"Dropped an insight with numbers not in the facts ({', '.join(problems[f'insight {number}'])}): {insight.text}")
+        elif not used:
+            notes.append(f"Dropped an insight that cited no known fact: {insight.text}")
+        elif used[0]["id"] in used_by_action_points:
+            notes.append(f"Dropped an insight that repeats an action point's fact: {insight.text}")
+        elif used[0]["topic"] in MUST_COVER_TOPICS:
+            insights.append(tagged(used[0]["statement"], [used[0]]))  # the fact's exact sentence, never a paraphrase
+        else:
+            text = insight.text
+            if any(fact["topic"] == "market_pay" for fact in used) and "estimate" not in text.lower():
+                text += " " + MARKET_PAY_CAVEAT
+            insights.append(tagged(text, used))
+    covered = {fact_id for insight in insights for fact_id in insight["fact_ids"]} | used_by_action_points
+    for fact in facts:
+        if fact["topic"] in MUST_COVER_TOPICS and fact["id"] not in covered:
+            insights.append(tagged(fact["statement"], [fact]))
+            notes.append(f"Added the requested-{fact['topic'].split('_', 1)[1].replace('_', ' ')} fact as an insight (the draft left it out).")
+    if seniority:
+        insights.append(seniority_insight(seniority))
+
+    model_summary = draft.summary
+    if "summary" in problems:
+        model_summary = " ".join(fact["statement"] for fact in facts[:2])
+        notes.append("The summary had numbers not in the facts, so it was replaced by the first two facts.")
+    summary = assemble_summary(model_summary, seniority)
+    reason = draft.outlook_reason
+    if "outlook_reason" in problems:
+        reason = fallback_outlook_reason(state, outlook["label"])
+        notes.append("The outlook reason failed the checks twice, so Python wrote it from the signal values.")
+    if not problems:
+        notes.append("Number check passed: every number in the brief comes from the facts.")
+
+    band = recommendations["salary_band"]
+    if band["note"]:
+        notes.append(band["note"])
+    run_time = time.time() - state["run_started_at"]
+    notes.append(f"Total run time: {run_time:.0f} seconds (includes time spent answering questions and reviewing the plan).")
+
+    brief = MarketBrief(
+        role=display_role(state["role"]),
+        requested_location=state["request"]["location"],
+        data_area=state["data_area"],
+        data_area_note=data_area_note(state),
+        generated_at=datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
+        currency=state["currency"],
+        currency_source=state["currency_source"],
+        summary=summary,
+        outlook={**outlook, "reason": reason},
+        recommendations=recommendations,
+        insights=insights,
+        fetched_postings={**state["market_stats"]["fetched_postings"], "skills": state.get("skill_counts", []),
+                          "work_mode": state.get("work_mode_shares"), "seniority": state.get("seniority_shares")},
+        market_wide=state["market_stats"]["adzuna_market"],
+        exchange_rate=state["market_stats"]["exchange_rate"],
+        data_limits=data_limits(state),
+        method=method(state, run_time),
+        facts=facts,
+        run_notes=run_notes(state, notes),
+        run_time_seconds=round(run_time, 1),
+    )
+    return {"brief": brief.model_dump(), "notes": notes}
+
+
+def data_area_note(state: dict) -> str | None:
+    """Plain words when the data covers a wider area than the user asked for."""
+    asked = state["request"]["location"]
+    if state["data_area"].casefold() in (asked.casefold(), state.get("location", "").casefold()):
+        return None
+    return f"There were too few postings in {asked}, so the search was widened: the data covers {state['data_area']}."
+
+
+def method(state: dict, run_time: float) -> dict:
+    """The client-facing "How this brief was made": short and in plain words."""
+    pay = state["market_stats"]["fetched_postings"]["pay"]
+    plan = state["search_plan"]
+    return {
+        "questions_and_answers": [
+            {"question": question, "answer": answer or "(no answer)"}
+            for question, answer in zip(state.get("clarifying_questions") or [], state.get("clarifying_answers") or [])
+        ],
+        "assumptions": state.get("assumptions", []),
+        "plan_edits": state.get("plan_edits") or [],
+        "titles_searched": plan["title_variants"],
+        "days": plan["max_days_old"],
+        "area_covered": state["data_area"],
+        "broadening_attempts": state.get("broaden_attempts", 0),
+        "postings_analysed": state.get("postings_analysed", len(state["postings"])),
+        "pay_sources": {
+            "adzuna_salary_fields": pay["disclosed"] - pay["disclosed_from_text"],
+            "ad_text": pay["disclosed_from_text"],
+            "adzuna_estimates_left_out": pay["excluded_predicted"],
+        },
+        "cache_used": bool(state["request"].get("use_cache", True)),
+        "run_time_seconds": round(run_time),
+    }
+
+
+def run_notes(state: dict, brief_notes: list[str]) -> list[str]:
+    """The full technical log (brief.json only): every node's notes, Adzuna calls, retries, cache and checks."""
+    lines = []
+    for question, answer in zip(state.get("clarifying_questions") or [], state.get("clarifying_answers") or []):
+        lines.append(f"Asked: {question} Answer: {answer or '(no answer)'}")
+    lines.append(f"Plan edits: {'; '.join(state['plan_edits']) if state.get('plan_edits') else 'none'}.")
+    lines += [f"Assumption: {assumption}" for assumption in state.get("assumptions", [])]
+    cache = "on (24-hour disk cache)" if state["request"].get("use_cache", True) else "off"
+    lines.append(
+        f"Adzuna: {state.get('adzuna_calls_used', 0)} calls, {state.get('cache_hits', 0)} responses from the cache "
+        f"(cache {cache}), {state.get('adzuna_retries', 0)} retries."
+    )
+    lines.append(f"Broadening attempts: {state.get('broaden_attempts', 0)}.")
+    lines += state.get("notes", [])
+    lines += brief_notes
+    return lines

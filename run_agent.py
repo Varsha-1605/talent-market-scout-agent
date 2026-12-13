@@ -10,9 +10,11 @@ import asyncio
 import json
 import sys
 import uuid
+from pathlib import Path
 
 from langgraph.types import Command
 
+from talent_scout.brief_markdown import write_brief_markdown, write_questions_markdown
 from talent_scout.graph import build_graph
 from talent_scout.models import HiringRequest
 from talent_scout.plan_edits import apply_plan_edits
@@ -134,28 +136,14 @@ async def main() -> None:
     if state.get("error"):
         print(f"\nRun stopped: {state['error']}")
         return
-    print("\n--- Search plan used ---")
-    print(json.dumps(state.get("search_plan"), indent=2))
-    print(f"Plan edits: {state.get('plan_edits') or 'none'}")
-    postings = state.get("postings", [])
-    print(f"\nRelevant postings kept: {len(postings)} (Adzuna market size: {state.get('market_size')})")
-    print(
-        f"Adzuna calls: {state.get('adzuna_calls_used')} | from cache: {state.get('cache_hits')} | "
-        f"retries: {state.get('adzuna_retries')}"
-    )
-    if state.get("market_stats"):
-        print("\n--- Market stats (computed in Python) ---")
-        print(json.dumps(state["market_stats"], indent=2, ensure_ascii=False))
-    if state.get("skill_counts") is not None:
-        print("\n--- Posting analysis (parallel batches, merged in Python) ---")
-        for skill in state["skill_counts"]:
-            print(f"  {skill['skill']}: {skill['postings']} postings ({skill['share']:.0%})")
-        print(f"Work mode: {json.dumps(state['work_mode_shares'])}")
-        print(f"Seniority: {json.dumps(state['seniority_shares'])}")
-        print(f"Requested seniority matches: {state.get('requested_seniority_matches')}")
-        print(f"Requested work mode matches: {state.get('requested_work_mode_matches')}")
-    for posting in postings[:5]:
-        print(f"  - {posting['title']} | {posting['company']} | {posting['location']}")
+    brief = state["brief"]
+    folder = Path("output") / thread_id
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "brief.json").write_text(json.dumps(brief, indent=2, ensure_ascii=False), encoding="utf-8")
+    (folder / "brief.md").write_text(write_brief_markdown(brief), encoding="utf-8")
+    (folder / "questions.md").write_text(write_questions_markdown(state), encoding="utf-8")
+    print(f"\nOutlook: {brief['outlook']['label']} | insights: {len(brief['insights'])} | run time: {brief['run_time_seconds']} s")
+    print(f"Brief written to {folder}: brief.json, brief.md, questions.md")
 
 
 if __name__ == "__main__":

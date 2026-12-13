@@ -3,6 +3,7 @@
 import asyncio
 import json
 import math
+import time
 
 from langchain_core.messages import HumanMessage, SystemMessage
 from langgraph.types import Send, interrupt
@@ -39,6 +40,7 @@ from talent_scout.skills import (
 )
 from talent_scout.settings import (
     ADZUNA_COUNTRIES,
+    ANALYSIS_USES_FAST_MODEL,
     MAX_ADZUNA_CALLS_PER_RUN,
     USE_CACHE,
     is_supported_country,
@@ -59,6 +61,7 @@ def describe_request(request: dict) -> str:
 async def load_preferences(state: dict) -> dict:
     """Load the user's saved preferences (empty until the Store is added in step 9)."""
     return {
+        "run_started_at": time.time(),
         "preferences": {},
         "broaden_attempts": 0,
         "adzuna_calls_used": 0,
@@ -394,19 +397,32 @@ def send_batches(state: dict) -> list[Send]:
     ]
 
 
+async def analyse_postings(postings: list[dict]) -> dict[str, dict]:
+    """One model call over some postings: posting id -> analysis, only for ids that were sent."""
+    model = get_structured_model(BatchAnalysis, use_fast_model=ANALYSIS_USES_FAST_MODEL)
+    result: BatchAnalysis = await model.ainvoke(
+        [SystemMessage(prompts.ANALYSE_BATCH), HumanMessage(json.dumps(postings, ensure_ascii=False))]
+    )
+    sent_ids = {posting["id"] for posting in postings}
+    return {entry.posting_id: entry.model_dump() for entry in result.postings if entry.posting_id in sent_ids}
+
+
 async def analyse_batch(batch: dict) -> dict:
-    """One batch (runs in parallel with the others): the fast model reads skills, work mode,
-    seniority and any written pay from each posting. A failed batch is reported, not raised."""
-    model = get_structured_model(BatchAnalysis, use_fast_model=True)
+    """One batch (runs in parallel with the others): the model reads skills, work mode,
+    seniority and any written pay from each posting. Postings the model leaves out are sent
+    once more on their own; any still missing are counted. A failed batch is reported, not raised."""
+    number = batch["batch_number"]
     try:
-        result: BatchAnalysis = await model.ainvoke(
-            [SystemMessage(prompts.ANALYSE_BATCH), HumanMessage(json.dumps(batch["postings"], ensure_ascii=False))]
-        )
+        analyses = await analyse_postings(batch["postings"])
+        missing = [posting for posting in batch["postings"] if posting["id"] not in analyses]
+        retried = len(missing)
+        if missing:
+            analyses.update(await analyse_postings(missing))
     except Exception as error:  # the run goes on without this batch
-        return {"batch_results": [{"batch_number": batch["batch_number"], "analyses": [], "error": str(error)[:300]}]}
-    ids_in_batch = {posting["id"] for posting in batch["postings"]}
-    analyses = [entry.model_dump() for entry in result.postings if entry.posting_id in ids_in_batch]
-    return {"batch_results": [{"batch_number": batch["batch_number"], "analyses": analyses, "error": None}]}
+        return {"batch_results": [{"batch_number": number, "analyses": [], "error": str(error)[:300], "retried": 0, "missing": 0}]}
+    still_missing = sum(1 for posting in batch["postings"] if posting["id"] not in analyses)
+    return {"batch_results": [{"batch_number": number, "analyses": list(analyses.values()), "error": None,
+                               "retried": retried, "missing": still_missing}]}
 
 
 async def merge_batch_results(state: dict) -> dict:
@@ -435,7 +451,13 @@ async def merge_batch_results(state: dict) -> dict:
     market_stats = dict(state["market_stats"])
     market_stats["fetched_postings"] = {**market_stats["fetched_postings"], "pay": pay}
 
-    notes.append(f"Analysed {len(analysed)} of {len(postings)} postings in {len(state.get('batch_results', []))} parallel batches.")
+    batches = state.get("batch_results", [])
+    retried = sum(batch.get("retried", 0) for batch in batches)
+    missing = sum(batch.get("missing", 0) for batch in batches)
+    notes.append(
+        f"Analysed {len(analysed)} of {len(postings)} postings in {len(batches)} parallel batches"
+        + (f"; {retried} left out by the model were sent again, {missing} still missing." if retried else ".")
+    )
     notes.append(
         f"Pay: {pay['disclosed']} of {pay['postings']} postings disclose usable pay "
         f"({pay['disclosed_from_text']} of them from pay written in the posting text); "
@@ -455,12 +477,14 @@ async def merge_batch_results(state: dict) -> dict:
         "seniority_shares": count_shares(seniorities),
         "requested_seniority_matches": requested_matches(seniorities, seniority_level(state.get("seniority"))),
         "requested_work_mode_matches": requested_matches(work_modes, request.get("work_mode")),
+        "postings_analysed": len(analysed),
+        "postings_with_skills": sum(1 for skills in skills_per_posting if skills),
         "notes": notes,
     }
 
 
 async def group_skill_names(skills_per_posting: list[list[str]]) -> tuple[dict[str, str], list[str]]:
-    """Decide one display name per skill: Python matching keys first, then the fast model groups
+    """Decide one display name per skill: Python matching keys first, then the model groups
     synonyms, and Python checks its groups. Returns (matching key -> display name, notes)."""
     by_key = names_by_key(skills_per_posting)  # e.g. "nodejs" -> "Node.js"
     names = sorted(by_key.values())
@@ -468,7 +492,7 @@ async def group_skill_names(skills_per_posting: list[list[str]]) -> tuple[dict[s
     if len(names) < 2:
         return by_key, notes
     try:
-        model = get_structured_model(SkillGroups, use_fast_model=True)
+        model = get_structured_model(SkillGroups, use_fast_model=ANALYSIS_USES_FAST_MODEL)
         result: SkillGroups = await model.ainvoke(
             [SystemMessage(prompts.GROUP_SKILLS), HumanMessage(json.dumps(names, ensure_ascii=False))]
         )

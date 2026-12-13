@@ -9,6 +9,10 @@ load_dotenv()
 MAIN_MODEL_NAME = os.getenv("MAIN_MODEL_NAME", "gpt-4o")
 FAST_MODEL_NAME = os.getenv("FAST_MODEL_NAME", "gpt-4o-mini")
 
+# Batch analysis and skill grouping run on the main model (gpt-4o-mini missed postings and merged
+# different skills). Set to True to run them on FAST_MODEL_NAME instead; the other model is the fallback.
+ANALYSIS_USES_FAST_MODEL = False
+
 ADZUNA_APP_ID = os.getenv("ADZUNA_APP_ID", "")
 ADZUNA_APP_KEY = os.getenv("ADZUNA_APP_KEY", "")
 ADZUNA_BASE_URL = "https://api.adzuna.com/v1/api/jobs"

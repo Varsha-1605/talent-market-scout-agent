@@ -1,0 +1,188 @@
+"""The brief as readable Markdown (brief.md), plus questions.md. Built from the MarketBrief dict only.
+
+brief.md is for the client: the technical run log stays in brief.json (run_notes).
+"""
+
+from talent_scout.brief_facts import format_count, format_money, format_percent, histogram_bracket
+from talent_scout.scoring import MIN_PAY_POSTINGS_FOR_SPREAD
+
+SOURCE_LABELS = {"fetched_postings": "postings we analysed", "adzuna_market": "Adzuna market-wide data"}
+MAX_SKILLS_IN_TABLE = 15
+MAX_EMPLOYERS_IN_TABLE = 10
+
+
+def tag(entry: dict, with_source: bool = True) -> str:
+    """The italic line under an insight or action point: confidence, count with its basis, source."""
+    text = f"*Confidence: {entry['confidence']} · {format_count(entry['postings'])} {entry['basis']}"
+    if with_source:
+        text += f" · Source: {' + '.join(SOURCE_LABELS[source] for source in entry['sources'])}"
+    return text + "*"
+
+
+def recommendations_markdown(recommendations: dict) -> list[str]:
+    lines = ["## Recommendations", ""]
+
+    title = recommendations["job_title"]
+    lines += ["### Job title", ""]
+    if title["available"]:
+        lines.append(
+            f"Use **{title['title']}**: the title {format_count(title['postings'])} of the "
+            f"{format_count(title['out_of'])} postings we analysed use. *Confidence: {title['confidence']}*"
+        )
+        lines += ["", f"*{title['note']}*"]
+    else:
+        lines.append(title["note"])
+
+    band = recommendations["salary_band"]
+    currency = band["currency"]
+    heading = {"recommended": "Recommended salary band", "indicative": "Indicative salary band", "none": "Salary band"}
+    lines += ["", f"### {heading[band['status']]}", ""]
+    if band["status"] == "none":
+        lines.append("Not enough disclosed pay for a salary band.")
+    else:
+        lines.append(
+            f"**{format_money(band['low'], currency)} – {format_money(band['high'], currency)}** a year "
+            f"(middle 50%; median {format_money(band['median'], currency)}), from "
+            f"{format_count(band['disclosed'])} postings that disclose pay. *Confidence: {band['confidence']}*"
+        )
+        if band["status"] == "indicative":
+            lines += ["", f"> Indicative only, not a recommendation: only {format_count(band['disclosed'])} postings "
+                          f"disclose pay, and a recommended band needs {MIN_PAY_POSTINGS_FOR_SPREAD}."]
+        if band["caveat"]:
+            lines += ["", f"> {band['caveat']}"]
+
+    skills = recommendations["lead_skills"]
+    lines += ["", "### Skills to lead the job description with", ""]
+    if skills["available"]:
+        lines += [f"{n}. {s['skill']} ({format_count(s['postings'])} postings)" for n, s in enumerate(skills["skills"], start=1)]
+        lines += ["", f"*Confidence: {skills['confidence']} · based on the {format_count(skills['postings_naming_skills'])} "
+                      f"of {format_count(skills['out_of'])} postings that name a concrete skill*"]
+    elif skills["skills"]:
+        mentions = ", ".join(f"{s['skill']} ({format_count(s['postings'])} postings)" for s in skills["skills"])
+        lines.append(f"Most mentioned: {mentions}. *{skills['note']}*")
+    else:
+        lines.append(skills["note"])
+
+    if recommendations["action_points"]:
+        lines += ["", "### For your job ad", ""]
+        for point in recommendations["action_points"]:
+            lines.append(f"- {point['text']}  \n  {tag(point, with_source=False)}")
+    return lines
+
+
+def write_brief_markdown(brief: dict) -> str:
+    currency = brief["currency"]
+    fetched = brief["fetched_postings"]
+    market = brief["market_wide"]
+    lines = [
+        f"# Talent market brief: {brief['role']}, {brief['requested_location']}",
+        "",
+        f"**Data covers:** {brief['data_area']} · **Postings analysed:** {format_count(fetched['count'])} · "
+        f"**Pay:** annual, in {currency} · **Generated:** {brief['generated_at']}",
+    ]
+    if brief["data_area_note"]:
+        lines += ["", f"> **Note:** {brief['data_area_note']}"]
+
+    lines += ["", "## Summary", "", brief["summary"]]
+
+    outlook = brief["outlook"]
+    lines += ["", f"## Hiring outlook: {outlook['label']}", "", outlook["reason"], "",
+              "| Signal | Value | Level | Thresholds | Source |", "|---|---|---|---|---|"]
+    lines += [
+        f"| {s['name']} | {s['value']} | {s['level']} | {s['thresholds']} | {SOURCE_LABELS[s['source']]} |"
+        for s in outlook["signals"]
+    ]
+    lines += ["", f"*Rule: {outlook['rule']}*", ""]
+
+    lines += recommendations_markdown(brief["recommendations"])
+
+    lines += ["", "## Key insights", ""]
+    lines += [f"- {insight['text']}  \n  {tag(insight)}" for insight in brief["insights"]]
+
+    lines += ["", "## Market-wide context (Adzuna)", "",
+              "*Adzuna's own counts and salary data for the whole market, including its salary estimates. "
+              "Context only: the salary band above comes from the postings we analysed.*", ""]
+    if market.get("market_size") is not None:
+        lines.append(f"- Open jobs matching the main title in {brief['data_area']}: {format_count(market['market_size'])}")
+    histogram = market.get("salary_histogram")
+    if histogram:
+        buckets = histogram["buckets"]
+        lines += ["", "| Salary | Jobs |", "|---|---|"]
+        lines += [f"| {histogram_bracket(buckets, i, currency)} | {format_count(b['jobs'])} |" for i, b in enumerate(buckets)]
+
+    lines += ["", "## Detail from the postings we analysed", ""]
+    recency = fetched["recency"]
+    lines.append(
+        f"- Posted in the last 7 days: {format_percent(recency['share_last_7_days'])}; "
+        f"last 30 days: {format_percent(recency['share_last_30_days'])}"
+    )
+    pay = fetched["pay"]
+    lines.append(f"- Show pay: {format_count(pay['disclosed'])} of {format_count(pay['postings'])} ({format_percent(pay['disclosure_share'])})")
+    for label, shares in (("Work mode", fetched.get("work_mode")), ("Seniority", fetched.get("seniority"))):
+        if shares:
+            parts = ", ".join(f"{value} {format_count(entry['postings'])}" for value, entry in shares.items())
+            lines.append(f"- {label} (postings): {parts}")
+    if fetched.get("skills"):
+        lines += ["", "| Skill | Postings | Share |", "|---|---|---|"]
+        lines += [
+            f"| {skill['skill']} | {format_count(skill['postings'])} | {format_percent(skill['share'])} |"
+            for skill in fetched["skills"][:MAX_SKILLS_IN_TABLE]
+        ]
+    if fetched.get("top_employers"):
+        lines += ["", "| Employer | Postings |", "|---|---|"]
+        lines += [f"| {e['company']} | {format_count(e['postings'])} |" for e in fetched["top_employers"][:MAX_EMPLOYERS_IN_TABLE]]
+
+    lines += ["", "## Data limits", ""]
+    lines += [f"- {limit}" for limit in brief["data_limits"]]
+
+    rate = brief["exchange_rate"]
+    if rate["source"] != "same currency":  # only shown when a conversion happened
+        lines += ["", "## Exchange rate", "",
+                  f"1 {rate['from']} = {rate['rate']:.6g} {rate['to']} (source: {rate['source']}, rate date {rate['date']})"]
+
+    lines += ["", "## How this brief was made", ""]
+    lines += method_markdown(brief["method"], brief["currency_source"], currency)
+    return "\n".join(lines) + "\n"
+
+
+def method_markdown(method: dict, currency_source: str, currency: str) -> list[str]:
+    lines = []
+    if method["questions_and_answers"]:
+        lines.append("- **Your answers:** " + "; ".join(f"{qa['question']} *{qa['answer']}*" for qa in method["questions_and_answers"]))
+    else:
+        lines.append("- **Questions:** none needed; the request was clear.")
+    if method["assumptions"]:
+        lines.append("- **Assumptions:** " + " ".join(method["assumptions"]))
+    lines.append(f"- **Plan edits:** {'; '.join(method['plan_edits']) if method['plan_edits'] else 'none'}")
+    lines.append(
+        f"- **Searched:** {', '.join(method['titles_searched'])} in {method['area_covered']}, "
+        f"postings from the last {method['days']} days"
+        + (f" (the search was widened {method['broadening_attempts']} time(s))" if method["broadening_attempts"] else "")
+    )
+    lines.append(f"- **Postings analysed:** {format_count(method['postings_analysed'])}, after removing duplicates and off-title postings")
+    sources = method["pay_sources"]
+    lines.append(
+        f"- **Pay sources:** {format_count(sources['adzuna_salary_fields'])} from the ads' salary fields, "
+        f"{format_count(sources['ad_text'])} written in the ad text (each quote checked word for word); "
+        f"{format_count(sources['adzuna_estimates_left_out'])} Adzuna estimates left out. "
+        f"Pay is shown in {currency} ({currency_source})."
+    )
+    cache = "cache on: Adzuna responses up to 24 hours old may be reused" if method["cache_used"] else "fresh Adzuna data, no cache"
+    lines.append(f"- **Run time:** {method['run_time_seconds']} seconds ({cache})")
+    lines.append("- The full technical log is in brief.json.")
+    return lines
+
+
+def write_questions_markdown(state: dict) -> str:
+    """The clarifying questions and answers, assumptions and plan edits of one run."""
+    lines = [f"# Questions and answers: {state['request']['role']}, {state['request']['location']}", ""]
+    questions = state.get("clarifying_questions") or []
+    if not questions:
+        lines.append("No clarifying questions were needed.")
+    for question, answer in zip(questions, state.get("clarifying_answers") or []):
+        lines += [f"**Q:** {question}  ", f"**A:** {answer or '(no answer)'}", ""]
+    lines += ["", "## Assumptions", ""]
+    lines += [f"- {assumption}" for assumption in state.get("assumptions", [])] or ["- none"]
+    lines += ["", "## Plan edits", ""]
+    lines += [f"- {edit}" for edit in state.get("plan_edits") or []] or ["- none"]
+    return "\n".join(lines) + "\n"

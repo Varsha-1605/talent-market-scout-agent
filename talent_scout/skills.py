@@ -3,6 +3,7 @@ plus work-mode and seniority shares."""
 
 import re
 from collections import Counter
+from difflib import SequenceMatcher
 
 
 def skill_key(name: str) -> str:
@@ -27,6 +28,37 @@ def names_by_key(skills_per_posting: list[list[str]]) -> dict[str, str]:
 
 # Relations that mean "the same skill written differently". part_of and related mean a different skill.
 SAME_SKILL_RELATIONS = {"spelling", "abbreviation", "full_name", "version"}
+MIN_SPELLING_SIMILARITY = 0.75
+
+
+def words_of(name: str) -> list[str]:
+    """Whole words of a name, split on spaces and hyphens only ("PL/SQL" stays one word)."""
+    return [skill_key(word) for word in re.split(r"[\s\-]+", name) if skill_key(word)]
+
+
+def relation_holds(name: str, display: str, relation: str) -> bool:
+    """Check, from the names alone, that the model's claimed relation is true.
+
+    - spelling: the matching keys are nearly the same and start with the same 3 characters
+      ("RESTful APIs" / "REST API"; not "SQL" / "PL/SQL")
+    - version: the matching keys are the same once digits are removed ("CSS3" / "CSS"; not "4G LTE" / "5G NR")
+    - full_name, abbreviation: the shorter name is the initials of the longer one ("AWS" / "Amazon Web Services"),
+      or its words appear, in order, as whole words in the longer one ("Azure" / "Microsoft Azure")
+    """
+    key, display_key = skill_key(name), skill_key(display)
+    if relation == "spelling":
+        similar = SequenceMatcher(None, key, display_key).ratio() >= MIN_SPELLING_SIMILARITY
+        return similar and key[:3] == display_key[:3]
+    if relation == "version":
+        return re.sub(r"[0-9]", "", key) == re.sub(r"[0-9]", "", display_key) != ""
+    if relation in ("full_name", "abbreviation"):
+        short, long = sorted([name, display], key=lambda text: len(skill_key(text)))
+        short_words, long_words = words_of(short), words_of(long)
+        if skill_key(short) == "".join(word[0] for word in long_words):
+            return True
+        size = len(short_words)
+        return any(long_words[start : start + size] == short_words for start in range(len(long_words) - size + 1))
+    return False
 
 
 def check_skill_groups(names: list[str], groups: list[dict]) -> tuple[dict[str, str], list[str]]:
@@ -36,6 +68,8 @@ def check_skill_groups(names: list[str], groups: list[dict]) -> tuple[dict[str, 
     - a group whose display name is not one of the given names is rejected (the LLM may not invent skills);
     - a member that is not one of the given names is ignored;
     - a member whose relation is part_of or related is a different skill, so it is not merged;
+    - a member is merged only if a same-skill relation can be confirmed from the names (relation_holds);
+      the model's label is a hint, so "Microsoft Azure" labelled spelling still merges as a full name;
     - a name the LLM put in two or more groups is unreliable, so it stays its own skill;
     - every name left out of all groups stays its own skill.
     """
@@ -54,6 +88,8 @@ def check_skill_groups(names: list[str], groups: list[dict]) -> tuple[dict[str, 
                 problems.append(f"ignored unknown name '{name}'")
             elif member["relation"] not in SAME_SKILL_RELATIONS:
                 problems.append(f"kept '{name}' apart from '{display}' ({member['relation']})")
+            elif not any(relation_holds(name, display, relation) for relation in SAME_SKILL_RELATIONS):
+                problems.append(f"kept '{name}' apart from '{display}' ({member['relation']} not confirmed)")
             else:
                 members.add(name)
         valid_groups.append((display, members))

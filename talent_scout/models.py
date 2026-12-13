@@ -4,6 +4,7 @@ Models the LLM fills in have no default values, because OpenAI strict
 structured output requires every field to be present in the answer.
 """
 
+import re
 from typing import Literal
 
 from pydantic import BaseModel, Field, model_validator
@@ -128,6 +129,150 @@ class SkillGroups(BaseModel):
     """Spelling variants and synonyms grouped under one name. Python checks every group."""
 
     groups: list[SkillGroup] = Field(description="Only groups of 2 or more names that mean the same skill.")
+
+
+SENTENCE_END = re.compile(r"(?<=[.!?])\s+")
+
+
+def count_sentences(text: str) -> int:
+    """Sentences in a short text: split after ".", "!" or "?" followed by a space."""
+    return len([part for part in SENTENCE_END.split(text.strip()) if part.strip()])
+
+
+class InsightDraft(BaseModel):
+    fact_ids: list[int] = Field(min_length=1, description="Ids of the facts this insight is based on.")
+    text: str = Field(description="One or two sentences for the client. Numbers copied exactly from those facts.")
+
+
+class ActionPointDraft(BaseModel):
+    fact_ids: list[int] = Field(min_length=1, description="Ids of the facts this action point rests on.")
+    text: str = Field(description="One short sentence: an action for the client's job ad, with the fact's number.")
+
+
+class BriefDraft(BaseModel):
+    """What the model writes. Python attaches every number, confidence tag, the band, the outlook label
+    and the structured recommendations (job title, salary band, lead skills)."""
+
+    summary: str = Field(description="1 to 2 sentences on demand and pay only, each with its number.")
+    insights: list[InsightDraft] = Field(min_length=3, max_length=7)
+    action_points: list[ActionPointDraft] = Field(
+        max_length=2, description="At most 2 short action points for the client's job ad, each tied to a fact."
+    )
+    outlook_reason: str = Field(description="One sentence that cites the signals' actual values and thresholds.")
+
+    @model_validator(mode="after")
+    def check_lengths(self):
+        # Python appends the seniority sentence when a seniority was requested, so the brief has 2-3 in total.
+        if not 1 <= count_sentences(self.summary) <= 2:
+            raise ValueError("The summary must be 1 to 2 sentences.")
+        if "\n" in self.outlook_reason.strip() or count_sentences(self.outlook_reason) != 1:
+            raise ValueError("The outlook reason must be a single sentence on one line.")
+        return self
+
+
+Confidence = Literal["High", "Medium", "Low"]
+Source = Literal["fetched_postings", "adzuna_market"]
+
+
+class Insight(BaseModel):
+    text: str
+    confidence: Confidence
+    postings: int  # postings (or market-wide jobs) behind the main fact
+    basis: str  # what the count is, e.g. "postings", "postings that disclose pay", "open jobs on Adzuna"
+    sources: list[Source]
+    fact_ids: list[int]
+
+
+class JobTitleRecommendation(BaseModel):
+    available: bool
+    title: str | None
+    postings: int  # postings whose title matches it
+    out_of: int  # postings analysed
+    confidence: Confidence | None
+    note: str | None
+
+
+class SalaryBandRecommendation(BaseModel):
+    status: Literal["recommended", "indicative", "none"]  # recommended: Medium/High; indicative: Low
+    low: float | None
+    median: float | None
+    high: float | None
+    currency: str
+    disclosed: int  # postings that disclose pay
+    confidence: Confidence | None
+    note: str | None  # thin-data note
+    caveat: str | None  # e.g. most postings are a different seniority than requested
+
+
+class SkillCount(BaseModel):
+    skill: str
+    postings: int
+
+
+class LeadSkillsRecommendation(BaseModel):
+    available: bool
+    skills: list[SkillCount]  # top 3-5 by posting count
+    postings_naming_skills: int
+    out_of: int
+    confidence: Confidence | None
+    note: str | None
+
+
+class ActionPoint(BaseModel):
+    text: str
+    confidence: Confidence
+    postings: int
+    basis: str
+    fact_ids: list[int]
+
+
+class Recommendations(BaseModel):
+    """The three recommendations the assessment asks for, plus at most 2 action points for the job ad.
+    A recommendation never rests on fewer than 15 postings."""
+
+    job_title: JobTitleRecommendation
+    salary_band: SalaryBandRecommendation
+    lead_skills: LeadSkillsRecommendation
+    action_points: list[ActionPoint]
+
+
+class OutlookSignal(BaseModel):
+    name: str
+    value: str
+    level: str
+    thresholds: str
+    source: Source
+
+
+class Outlook(BaseModel):
+    label: Literal["Hard to fill", "Competitive", "Favourable"]
+    reason: str
+    signals: list[OutlookSignal]
+    rule: str
+
+
+class MarketBrief(BaseModel):
+    """The final brief, assembled in Python and saved as brief.json."""
+
+    role: str
+    requested_location: str
+    data_area: str
+    data_area_note: str | None
+    generated_at: str
+    currency: str
+    currency_source: str
+    summary: str
+    outlook: Outlook
+    recommendations: Recommendations
+    insights: list[Insight]
+    fetched_postings: dict
+    market_wide: dict
+    exchange_rate: dict
+    data_limits: list[str]
+    method: dict  # client-facing "How this brief was made": questions, plan edits, area, postings, pay sources...
+    facts: list[dict]
+    run_notes: list[str]  # the full technical log (brief.json only)
+    run_time_seconds: float
 
 
 class PlanReview(BaseModel):

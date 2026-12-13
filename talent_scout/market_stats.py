@@ -1,5 +1,6 @@
 """Market numbers computed in plain Python from the postings (never by the LLM)."""
 
+import re
 import statistics
 from collections import Counter
 from datetime import datetime, timezone
@@ -68,17 +69,31 @@ def compute_recency(postings: list[dict], now: datetime | None = None) -> dict:
     }
 
 
+COMPANY_SUFFIXES = {"inc", "incorporated", "corp", "corporation", "co", "company", "llc", "ltd", "limited", "plc", "lp", "llp"}
+
+
+def employer_key(name: str) -> str:
+    """Compare employer names without case, punctuation or legal suffixes: "Oracle Corporation" = "Oracle"."""
+    words = re.findall(r"[a-z0-9&]+", name.casefold())
+    while len(words) > 1 and words[-1] in COMPANY_SUFFIXES:
+        words.pop()
+    return " ".join(words)
+
+
 def top_employers(postings: list[dict], limit: int = 10) -> list[dict]:
-    """Employers with the most postings. Names are compared ignoring case; blank names are skipped."""
+    """Employers with the most postings. Name variants are counted together and shown in their
+    most common spelling; blank names are skipped."""
     counts = Counter()
-    display_name = {}
+    spellings = Counter()
     for posting in postings:
         name = posting.get("company", "").strip()
         if not name:
             continue
-        key = name.casefold()
-        counts[key] += 1
-        display_name.setdefault(key, name)
+        counts[employer_key(name)] += 1
+        spellings[name] += 1
+    display_name = {}
+    for name, _ in spellings.most_common():
+        display_name.setdefault(employer_key(name), name)
     return [{"company": display_name[key], "postings": count} for key, count in counts.most_common(limit)]
 
 

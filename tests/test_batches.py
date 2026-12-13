@@ -1,5 +1,7 @@
 """Step 6 unit tests: Send fan-out, skill merging, shares, requested matches, pay written in posting text."""
 
+import json
+
 import pytest
 
 from talent_scout import nodes
@@ -11,6 +13,7 @@ from talent_scout.skills import (
     count_shares,
     count_skills,
     names_by_key,
+    relation_holds,
     requested_matches,
     seniority_level,
     skill_key,
@@ -35,7 +38,33 @@ def members(*pairs: tuple[str, str]) -> list[dict]:
     return [{"name": name, "relation": relation} for name, relation in pairs]
 
 
-FIXED_GROUPS = [{"display_name": "PostgreSQL", "members": members(("Postgres", "abbreviation"))}]
+FIXED_GROUPS = [{"display_name": "PostgreSQL", "members": members(("Postgres", "spelling"))}]
+
+
+@pytest.mark.parametrize("name, display, relation", [
+    ("RESTful APIs", "REST API", "spelling"),
+    ("React.js", "React", "spelling"),
+    ("CSS3", "CSS", "version"),
+    ("OAuth 2.0", "OAuth", "version"),
+    ("Amazon Web Services", "AWS", "abbreviation"),
+    ("Microsoft Azure", "Azure", "full_name"),
+    ("Apache Kafka", "Kafka", "full_name"),
+])
+def test_real_variants_are_confirmed(name, display, relation):
+    assert relation_holds(name, display, relation)
+
+
+@pytest.mark.parametrize("name, display, relation", [
+    ("SQL", "PL/SQL", "spelling"),  # wrong merges the models made in live runs
+    ("SQL", "PL/SQL", "full_name"),
+    ("4G LTE", "5G NR", "version"),
+    ("VB.NET", ".NET", "version"),
+    ("Java", "JavaScript", "abbreviation"),
+    ("C", "C#", "spelling"),
+    ("React", "JavaScript", "full_name"),
+])
+def test_wrong_merges_are_not_confirmed(name, display, relation):
+    assert not relation_holds(name, display, relation)
 
 
 def display_names_for(groups: list[dict]) -> tuple[dict, list[str]]:
@@ -81,14 +110,21 @@ def test_part_of_or_related_member_is_not_merged():
     assert len([problem for problem in problems if "kept" in problem]) == 2
 
 
+def test_mislabelled_relation_still_merges_when_another_holds():
+    names = ["Azure", "Microsoft Azure"]
+    groups = [{"display_name": "Azure", "members": members(("Microsoft Azure", "spelling"))}]  # really a full name
+    display_for, problems = check_skill_groups(names, groups)
+    assert display_for["Microsoft Azure"] == "Azure" and problems == []
+
+
 def test_name_in_two_groups_stays_separate():
-    groups = [
-        {"display_name": "PostgreSQL", "members": members(("Postgres", "abbreviation"))},
-        {"display_name": "SQL", "members": members(("Postgres", "spelling"))},  # "Postgres" wrongly placed twice
+    names = ["Postgres", "Postgres SQL", "PostgreSQL"]
+    groups = [  # both claims pass relation_holds, but "Postgres" is placed twice
+        {"display_name": "PostgreSQL", "members": members(("Postgres", "spelling"))},
+        {"display_name": "Postgres SQL", "members": members(("Postgres", "full_name"))},
     ]
-    display_for_key, problems = display_names_for(groups)
-    assert display_for_key[skill_key("Postgres")] == "Postgres"  # stays its own skill
-    assert display_for_key[skill_key("SQL")] == "SQL"
+    display_for, problems = check_skill_groups(names, groups)
+    assert display_for["Postgres"] == "Postgres"  # stays its own skill
     assert any("two groups" in problem for problem in problems)
 
 
@@ -199,6 +235,41 @@ async def test_failed_batch_is_skipped_and_noted(monkeypatch):
     merged = await nodes.merge_batch_results(state)
     assert any("Batch 1 could not be analysed" in note for note in merged["notes"])
     assert merged["skill_counts"] == [{"skill": "SQL", "postings": 1, "share": 1.0}]
+
+
+class ForgetfulModel:
+    """Answers only for the first posting it is sent each time (or for none, if never_answers)."""
+
+    def __init__(self, never_answers: bool = False):
+        self.calls = 0
+        self.never_answers = never_answers
+
+    async def ainvoke(self, messages):
+        self.calls += 1
+        sent = json.loads(messages[1].content)
+        answered = [] if self.never_answers else [sent[0]]
+        return BatchAnalysis(postings=[
+            PostingAnalysis(posting_id=p["id"], skills=["SQL"], work_mode="unknown", seniority="unknown", stated_pay=None)
+            for p in answered
+        ])
+
+
+async def test_missing_postings_are_retried_once(monkeypatch):
+    batch = send_batches({"postings": make_postings(2)})[0].arg
+    model = ForgetfulModel()
+    monkeypatch.setattr(nodes, "get_structured_model", lambda *args, **kwargs: model)
+    result = (await nodes.analyse_batch(batch))["batch_results"][0]
+    assert model.calls == 2  # the first call missed posting "1"; the retry sent only that one
+    assert (result["retried"], result["missing"], len(result["analyses"])) == (1, 0, 2)
+
+
+async def test_postings_still_missing_are_counted(monkeypatch):
+    batch = send_batches({"postings": make_postings(3)})[0].arg
+    model = ForgetfulModel(never_answers=True)
+    monkeypatch.setattr(nodes, "get_structured_model", lambda *args, **kwargs: model)
+    result = (await nodes.analyse_batch(batch))["batch_results"][0]
+    assert model.calls == 2  # retried once, not more
+    assert (result["retried"], result["missing"]) == (3, 3)
 
 
 async def test_text_pay_replaces_an_adzuna_estimate():

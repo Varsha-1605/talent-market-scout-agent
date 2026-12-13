@@ -38,12 +38,13 @@
 | `WIDE_PAY_SPREAD` | 0.50 | (75th − 25th percentile) ÷ median at or above this means wide spread |
 | `NARROW_PAY_SPREAD` | 0.25 | below this means narrow spread |
 | `MIN_PAY_POSTINGS_FOR_SPREAD` | 15 | with fewer disclosed salaries, the spread is "unknown" and isn't used |
-| `CONCENTRATED_SKILLS_SHARE` | 0.40 | average share of postings that ask for each of the top 5 skills; at or above this means concentrated |
 
 Rule, checked in this order:
-1. **Hard to fill:** high demand, and either concentrated skills or a wide pay spread.
-2. **Favourable:** low demand, and the pay spread is not wide, and the skills are not concentrated.
+1. **Hard to fill:** high demand and a wide pay spread.
+2. **Favourable:** low demand and a pay spread that is not wide (narrow, normal or unknown).
 3. **Competitive:** everything else.
+
+**Tuning (after step 8's first live runs):** the demand and pay-spread thresholds are kept. Skill concentration was dropped as a signal: Adzuna's 500-character extracts make top-skill shares 2–8% (Texas top 5 average 5.6%, Bangalore 3.8%), so 0.40 could never be reached, and any lower threshold would measure the extracts and the extraction model, not the market. Live values: Texas 4,092 jobs (high) and a 43–45% spread (normal) → Competitive; Bangalore 197 jobs (medium) and an unknown spread (7 disclosed salaries) → Competitive. A hiring-pace signal (share posted in the last 7 days) was considered and left for later.
 
 Adzuna shows demand (job postings), not talent supply, so the outlook is based on demand. The README says so.
 
@@ -275,7 +276,10 @@ Added while building: `parse_pay_quote()` skips numbers followed by "years" or "
 
 **Task:**
 - **`scoring.py`:** the constants above, `confidence_for(posting_count)`, the consistency caps (`cap_pay_confidence()`, `cap_skill_confidence()`) and `decide_outlook(signals)`.
-- **`BriefDraft.summary`:** limited to 2–3 sentences. A Pydantic validator counts sentences; a failure triggers the built-in retry.
+- **`BriefDraft.summary`:** the model writes 1–2 sentences on demand and pay only (a Pydantic validator counts sentences; a failure triggers the built-in retry). When a seniority was requested, Python appends its templated seniority sentence, so the brief's summary has 2–3 sentences.
+- **Seniority is written by Python only** (`seniority_sentence()`), never by the model: requested → "Only 13 of the 212 postings that state a level (6%) are mid-level, the level you asked for."; not requested → "Of the 24 postings that state a level, 21 (88%) are senior." (with 15 or more stated). When most stated levels differ from the requested one, the salary band gets a caveat.
+- **Structured recommendations** (`Recommendations` in `models.py`, built in Python): job title (the title variant most postings use, with the count and a note that the plan fetched more pages for the main title), salary band ("Recommended" at Medium/High, "Indicative" at Low), and 3–5 skills to lead the job description with (directional only when fewer than 15 postings name a skill). Then at most 2 action points for the job ad, written by the model, each tied to a fact; a recommendation never rests on fewer than 15 postings.
+- **brief.md sections:** summary, outlook (signals with value, thresholds and source), recommendations, key insights, market-wide context (Adzuna), detail tables, data limits, exchange rate (only when a conversion happened), and a short client-facing "How this brief was made". The full technical log is in `brief.json` only.
 - **Run time:** `load_preferences` stores `run_started_at` (a Unix timestamp) in state. `write_brief` puts the total run time (start to brief) in the run notes. The total includes time spent at the two pauses, so the timing check is done with prompt answers. LangSmith shows the time each node takes.
 - **`decide_outlook` node.**
 - **`write_brief` node, in this order:**
@@ -298,26 +302,28 @@ Added while building: `parse_pay_quote()` skips numbers followed by "years" or "
 - CLI writes `output/<thread_id>/brief.json`, `brief.md` and `questions.md`.
 
 **Expected:**
-- [ ] Unit tests: `confidence_for` at 14, 15, 49 and 50; pay insights use the disclosed count
-- [ ] Unit tests: `decide_outlook` returns each of the three labels for clear signal sets, and treats an unknown spread correctly
-- [ ] Unit tests for the consistency caps: a wide pay spread caps a 60-posting pay insight at Medium; a skill with a 15% share caps a 60-posting skill insight at Medium; a 25% share stays High
-- [ ] Unit tests for `choose_salary_band()`: 20 disclosing postings give a band from fetched postings with the normal rules; 8 give a Low band and a run note; 0 give "not enough disclosed pay" and no band; the histogram is never used
-- [ ] Unit test: `BriefDraft` accepts a 2- or 3-sentence summary and rejects 1 or 4 sentences
-- [ ] Unit test: a draft that uses only fact numbers, plus "top 5" and "2–3", passes the number check
-- [ ] Unit test: a draft with a made-up number (for example "₹18 lakh" when it isn't in the facts) fails the check
-- [ ] A live run writes a valid JSON brief and readable Markdown: summary, insights with confidence and counts, recommendations, exactly one outlook with its reason, run notes, and the exchange rate with its source and date
-- [ ] Fetched-postings numbers and market-wide numbers are labelled separately in both files
-- [ ] The brief states which area the data covers (`data_area`), and says so plainly when broadening widened it
-- [ ] The brief has work-mode and seniority insights with confidence tags
-- [ ] **Run notes check:** run notes list the questions asked and answers given, plan edits, the number of postings analysed, assumptions made, broadening attempts, Adzuna retries, cache use, any dropped insights and the total run time
-- [ ] The outlook reason is a single line (a Pydantic check: one sentence, no line breaks)
-- [ ] The outlook section lists each signal with its value and source: market size from `adzuna_market`, and pay spread and skill concentration from `fetched_postings`
-- [ ] **Timing check:** a full live run with the cache off has a total run time under 2 minutes, as recorded in the run notes
-- [ ] **Tuning:** after the first live runs, the outlook thresholds are tuned once and the final values are recorded in the thresholds table at the top of this file
+- [x] Unit tests: `confidence_for` at 14, 15, 49 and 50; pay insights use the disclosed count
+- [x] Unit tests: `decide_outlook` returns each of the three labels for clear signal sets, and treats an unknown spread correctly
+- [x] Unit tests for the consistency caps: a wide pay spread caps a 60-posting pay insight at Medium; a skill with a 15% share caps a 60-posting skill insight at Medium; a 25% share stays High
+- [x] Unit tests for `choose_salary_band()`: 20 disclosing postings give a band from fetched postings with the normal rules; 8 give a Low band and a run note; 0 give "not enough disclosed pay" and no band; the histogram is never used
+- [x] Unit test: `BriefDraft` accepts a 1- or 2-sentence model summary and rejects 3; Python's summary assembly adds the seniority sentence only when a seniority was requested
+- [x] Unit tests: both seniority templates (requested and not requested, no "scarcity"); no seniority fact goes to the model
+- [x] Unit tests: job title, salary band status and seniority caveat, lead skills (directional below 15), outlook reason must cite actual values
+- [x] Unit test: a draft that uses only fact numbers, plus "top 5" and "2–3", passes the number check
+- [x] Unit test: a draft with a made-up number (for example "₹18 lakh" when it isn't in the facts) fails the check
+- [x] A live run writes a valid JSON brief and readable Markdown: summary, insights with confidence and counts, recommendations, exactly one outlook with its reason, run notes (full log in JSON, "How this brief was made" in Markdown), and the exchange rate with its source and date (in Markdown only when a conversion happened; checked with Bangalore in USD)
+- [x] Fetched-postings numbers and market-wide numbers are labelled separately in both files
+- [x] The brief states which area the data covers (`data_area`), and says so plainly when broadening widened it (unit test)
+- [x] The brief has work-mode and seniority insights with confidence tags (work mode only with 15 or more stating one; otherwise a data limit)
+- [x] **Run notes check:** run notes list the questions asked and answers given, plan edits, the number of postings analysed, assumptions made, broadening attempts, Adzuna retries, cache use, any dropped insights and the total run time
+- [x] The outlook reason is a single line (a Pydantic check: one sentence, no line breaks)
+- [x] The outlook section lists each signal with its value, thresholds and source: market size from `adzuna_market`, and pay spread from `fetched_postings`
+- [x] **Timing check:** a full live run with the cache off has a total run time under 2 minutes, as recorded in the run notes (Texas 32 s, Bangalore 21 s)
+- [x] **Tuning:** after the first live runs, the outlook thresholds are tuned once and the final values are recorded in the thresholds table at the top of this file
 
 **Summary:**
 - **Wanted:** a structured brief whose every number traces back to computed facts, with confidence tags and one outlook decided by a rule.
-- **Got:**
+- **Got:** as wanted, after four review rounds of the Texas and Bangalore briefs. Both are Competitive (Texas: 4,092 jobs, 48% spread; Bangalore: 197 jobs, unknown spread). The number check passed on the first draft. Recommendations follow the assessment: job title, band (Texas recommended with a mid-level caveat; Bangalore indicative from 7 postings) and lead skills. Seniority is written by Python only. Cache-off runs take 21–32 s. Batch analysis and skill grouping moved to gpt-4o, missing postings are retried once, and skill merges are confirmed by Python. 119 unit tests pass.
 
 ---
 
@@ -413,7 +419,8 @@ Added while building: `parse_pay_quote()` skips numbers followed by "years" or "
   - the salary band comes only from fetched postings that disclose pay, and Adzuna's histogram is labelled context, to meet the "no off-the-shelf salary product" rule
   - the model drives `search_jobs` (titles, location, days, pages), while the salary histogram is a fixed Python fetch for context, because in live runs the model never chose to call it as a tool
   - the clear sample doesn't go fully "straight through": it skips the clarifying pause but stops at the plan pause, which is the recommended extra (the user approves or edits the plan)
-  - the outlook combines signals from two sources, so it lists each signal with its source (market size from Adzuna's market-wide data; pay spread and skill concentration from fetched postings) and never merges them into one statistic
+  - the outlook combines signals from two sources, so it lists each signal with its source (market size from Adzuna's market-wide data; pay spread from fetched postings) and never merges them into one statistic
+  - skill concentration was dropped from the outlook (Adzuna's short extracts make skill shares too low to mean anything); a hiring-pace signal (share posted in the last 7 days) goes under what's next
 - LangSmith keys as optional in `.env.example`.
 
 **Expected:**
@@ -453,7 +460,8 @@ Added while building: `parse_pay_quote()` skips numbers followed by "years" or "
 ## Known limitations
 
 - Skills come from Adzuna's short descriptions (cut at exactly 500 characters, often mostly company introduction). The full ads aren't scraped. So skill shares are low: in Bangalore, "SQL" is written in only 6 of 102 Data Analyst extracts. Skill insights therefore show which skills appear, with Low or Medium confidence, not how common they really are.
-- Skill grouping by gpt-4o-mini is checked by Python but not perfect: a borderline merge can still pass when the model calls it a version (e.g. VB.NET → .NET in Texas). Every merge is listed in the run notes, so it can be seen.
+- Insight wording can include mild filler phrases (e.g. "showing a variety of work arrangements"). Every number is checked, but the model's wording around it is not.
+- Skill grouping by the model (gpt-4o) is checked by Python but not perfect: a borderline merge can still pass when the model calls it a version (e.g. VB.NET → .NET in Texas). Every merge is listed in the run notes, so it can be seen.
 - The outlook is based on demand only. There's no free, legal source of talent supply.
 - Relevance is a title-word match, so it can let through odd titles or miss unusual ones.
 - Hourly and monthly pay are detected by cut-offs per currency (`salary.PERIOD_CUTOFFS`), so edge values can be misread (e.g. a part-time annual salary of $9,000 would be read as monthly).

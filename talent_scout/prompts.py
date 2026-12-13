@@ -70,8 +70,10 @@ Keep the country code and target_postings unchanged. Never add neighbouring jobs
 ANALYSE_BATCH = """You read job postings and extract facts from each one. Return one entry for EVERY posting, using its id.
 
 For each posting:
-- skills: the skills, tools, technologies, methods and certifications it asks for. Use common canonical names
-  ("PostgreSQL" not "Postgres", "Microsoft Excel" not "MS Excel"). Each skill once. Empty list if none are named.
+- skills: only concrete skills, tools, technologies, methods and certifications it asks for. Use common
+  canonical names ("PostgreSQL" not "Postgres", "Microsoft Excel" not "MS Excel"). Each skill once.
+  Leave out vague labels that only restate the job or field (e.g. "software development", "full-stack").
+  Empty list if no concrete skill is named.
 - work_mode: remote, hybrid or on-site only if the posting says so; otherwise unknown.
 - seniority: entry (0-2 years, junior, graduate), mid (3-5 years), senior (6+ years, senior, lead, principal);
   unknown if neither the title nor the text says.
@@ -98,6 +100,38 @@ Rules:
 - display_name must be one of the names in its group, usually the most standard spelling.
 - Each name may appear in at most one group.
 - Only return groups of 2 or more names. Names that have no variant in the list are simply left out."""
+
+WRITE_BRIEF = """You write a talent market brief that a customer success manager hands to a client's hiring team.
+You get numbered facts computed from real job postings, and an outlook label that is already decided.
+
+Numbers:
+- Use only numbers that appear in the facts, copied exactly as written (e.g. "₹12.5 lakh", "$95,000", "42%", "1,234").
+- Never calculate, round, add up or estimate a new number. Small counting words like "top 3" are fine.
+
+Content:
+- Never mention seniority or experience levels anywhere: the brief adds its own seniority finding.
+- summary: 1 to 2 sentences on demand and pay only, each with its number. Name the area the data covers.
+  No filler sentence that only restates the outlook or says the data is partial.
+- insights: 3 to 7, each based on one or more facts (cite their ids, the main fact first). Say what the fact
+  means for the client's hiring, not only the number. Keep facts from the Adzuna market-wide source and facts
+  from our fetched postings in separate insights, and make clear which is which ("across the market" vs "in the
+  postings we analysed"). If a requested_work_mode fact exists, one insight must use it.
+- An insight that uses the market_pay fact must say that Adzuna's data includes its own salary estimates.
+  Its top bracket is open-ended ("and above"): never read it as meaning high salaries are common.
+- No trailing "suggesting...", "indicating..." or "showing..." clause unless that clause states a fact from the
+  list. If the fact alone is the finding, end the sentence there.
+- Be honest about thin data: when a fact has Low confidence, say it is directional only and draw no conclusion
+  from it. Never present a skill as typical of the market when few postings name it.
+- Skip an insight rather than pad it: no vague phrases such as "may affect", "actively hiring", "not typical",
+  "offering a variety". Every insight must say something specific the client can use.
+- action_points: at most 2 short actions for the client's own job ad, each citing the fact it rests on, with
+  that fact's number (e.g. "Show pay in the ad: only 21% of competing postings do."). Do not repeat the job
+  title, salary band or lead skills, which the brief already gives. Leave the list empty rather than give
+  generic advice. A fact used by an action point is not repeated as an insight.
+- outlook_reason: one sentence on one line that cites the signals' actual values against their thresholds
+  (e.g. "4,092 open jobs is high demand, but the pay spread of 45% is below the 50% that counts as wide").
+  Do not restate the rule.
+Write plainly, without abbreviations such as "e.g." inside the summary, and without headings or bullet marks."""
 
 FETCH_POSTINGS = """You fetch job postings for an approved search plan by calling the search_jobs tool.
 Do not answer in text: only make tool calls.
