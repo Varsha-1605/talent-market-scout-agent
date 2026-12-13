@@ -10,8 +10,10 @@ from talent_scout.nodes import (
     finish_with_error,
     load_preferences,
     plan_search,
+    review_plan,
     route_after_check,
     route_after_clarify,
+    route_after_review,
 )
 from talent_scout.state import AgentState
 
@@ -24,6 +26,7 @@ def build_graph(checkpointer=None, store=None):
     graph.add_node("check_request", check_request)
     graph.add_node("ask_clarifying_questions", ask_clarifying_questions)
     graph.add_node("plan_search", plan_search)
+    graph.add_node("review_plan", review_plan)
     graph.add_node("fetch_postings", fetch_postings)
     graph.add_node("finish_with_error", finish_with_error)
 
@@ -39,7 +42,8 @@ def build_graph(checkpointer=None, store=None):
         route_after_clarify,
         ["plan_search", "finish_with_error"],
     )
-    graph.add_edge("plan_search", "fetch_postings")
+    graph.add_edge("plan_search", "review_plan")
+    graph.add_conditional_edges("review_plan", route_after_review, ["fetch_postings", "finish_with_error"])
     graph.add_edge("fetch_postings", END)
     graph.add_edge("finish_with_error", END)
 

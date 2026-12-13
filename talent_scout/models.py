@@ -71,3 +71,14 @@ class SearchPlan(BaseModel):
     country_code: str = Field(description="Two-letter lowercase ISO country code.")
     max_days_old: int = Field(ge=1, le=90, description="Only postings from the last N days (1 to 90).")
     target_postings: int = Field(ge=10, le=500, description="How many postings to aim for (10 to 500).")
+
+
+class PlanReview(BaseModel):
+    """What the user sends back at the plan pause (pause 2).
+
+    approved=True with no edits keeps the plan; edits change single fields,
+    e.g. {"max_days_old": 60}; approved=False cancels the run.
+    """
+
+    approved: bool = True
+    edits: dict = Field(default_factory=dict)

@@ -101,18 +101,19 @@ Adzuna shows demand (job postings), not talent supply, so the outlook is based o
 
 **Task:**
 - `review_plan` node: `interrupt({"kind": "plan", "plan": ...})`.
-- The resume payload is a `PlanReview` (`approved`, `edits`). Python checks the edits against `SearchPlan`; edits that don't pass are rejected and noted, and accepted ones are recorded in `plan_edits`.
-- CLI: shows the plan; Enter approves; `key=value` edits (for example `days=60`, `titles=Data Analyst;BI Analyst`).
+- The resume payload is a `PlanReview` (`approved`, `edits`). `apply_plan_edits()` in `plan_edits.py` checks each edit on its own against `SearchPlan` (and the country against Adzuna's list). Edits that don't pass are rejected and noted; accepted ones are recorded in `plan_edits`.
+- `approved=False` cancels the run: `route_after_review` sends it to `finish_with_error`, otherwise to `fetch_postings`.
+- CLI: shows the plan; Enter approves; `key=value` edits, one per line (for example `days=60`, `titles=Data Analyst;BI Analyst`); `cancel` stops the run.
 
 **Expected:**
-- [ ] Both requests pause at the plan and show title variants, location, country, date range and target postings
-- [ ] Approving without edits keeps the plan; `days=60` changes `max_days_old` to 60 and is recorded in `plan_edits`
-- [ ] An edit that doesn't pass (for example `days=abc`) is rejected with a message, and the run doesn't crash
-- [ ] Unit test: `apply_plan_edits()` handles valid, invalid and unknown keys
+- [x] Both requests pause at the plan and show title variants, location, country, date range and target postings
+- [x] Approving without edits keeps the plan; `days=60` changes `max_days_old` to 60 and is recorded in `plan_edits`
+- [x] An edit that doesn't pass (for example `days=abc`) is rejected with a message, and the run doesn't crash
+- [x] Unit test: `apply_plan_edits()` handles valid, invalid and unknown keys
 
 **Summary:**
 - **Wanted:** the user can approve or edit the search plan before any postings are fetched.
-- **Got:**
+- **Got:** as wanted. `days=60` was applied and used in every tool call; `days=abc` and `country=bd` were rejected and noted; Texas passed both pauses on one thread; `cancel` stopped cleanly. 17 unit tests pass.
 
 ---
 
@@ -440,7 +441,7 @@ Adzuna shows demand (job postings), not talent supply, so the outlook is based o
 
 ## Done when
 
-- [ ] Graph: typed state, two `interrupt()` pauses resumed with `Command(resume=...)`, and four conditional edges: `route_after_check` and `route_after_clarify` (the clarify decision), `route_after_fetch` (the enough-postings decision), and `send_batches` (the fan-out)
+- [ ] Graph: typed state, two `interrupt()` pauses resumed with `Command(resume=...)`, and five conditional edges: `route_after_check` and `route_after_clarify` (the clarify decision), `route_after_review` (approved or cancelled at the plan pause), `route_after_fetch` (the enough-postings decision), and `send_batches` (the fan-out)
 - [ ] Two Adzuna `@tool`s (`search_jobs`, `get_salary_histogram`) bound with `bind_tools`, with the model choosing the arguments
 - [ ] Unsupported countries and vague answers are handled without crashing
 - [ ] Parallel-call cap (`Semaphore(5)`), retry and backoff, call budget and 24-hour cache all work

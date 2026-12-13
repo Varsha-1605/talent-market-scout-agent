@@ -27,7 +27,8 @@ class AgentState(TypedDict, total=False):
     seniority: str | None
 
     # Plan
-    search_plan: dict  # SearchPlan as a dict
+    search_plan: dict  # SearchPlan as a dict (after the user's edits)
+    plan_edits: list[str]  # edits the user made at pause 2, e.g. "max_days_old: 30 -> 60"
 
     # Fetch
     adzuna_calls_used: int

@@ -8,7 +8,8 @@ from langgraph.types import interrupt
 
 from talent_scout import prompts
 from talent_scout.llm import get_chat_model, get_structured_model
-from talent_scout.models import ClarifiedRequest, RequestCheck, SearchPlan
+from talent_scout.models import ClarifiedRequest, PlanReview, RequestCheck, SearchPlan
+from talent_scout.plan_edits import apply_plan_edits
 from talent_scout.postings import clean_posting
 from talent_scout.settings import ADZUNA_COUNTRIES, is_supported_country, supported_countries_text
 from talent_scout.tools import search_jobs
@@ -123,6 +124,31 @@ async def plan_search(state: dict) -> dict:
         [SystemMessage(prompts.PLAN_SEARCH), HumanMessage(json.dumps(resolved))]
     )
     return {"search_plan": plan.model_dump()}
+
+
+async def review_plan(state: dict) -> dict:
+    """Pause 2: show the plan, then apply the user's approval or edits.
+
+    interrupt() stops the run; Command(resume={"approved": ..., "edits": {...}}) continues it.
+    Edits that fail the plan's checks are rejected and noted; the rest are applied.
+    """
+    plan = state["search_plan"]
+    reply = interrupt({"kind": "plan", "plan": plan})
+    review = PlanReview.model_validate(reply or {})
+    if not review.approved:
+        return {"error": "The run was cancelled at the plan review.", "notes": ["Plan rejected by the user."]}
+
+    new_plan, accepted, rejected = apply_plan_edits(plan, review.edits)
+    notes = [f"Plan edit rejected: {reason}" for reason in rejected]
+    notes.append("Plan approved with edits." if accepted else "Plan approved without edits.")
+    return {"search_plan": new_plan, "plan_edits": accepted, "notes": notes}
+
+
+def route_after_review(state: dict) -> str:
+    """Cancelled at the plan pause -> stop; approved -> fetch."""
+    if state.get("error"):
+        return "finish_with_error"
+    return "fetch_postings"
 
 
 async def fetch_postings(state: dict) -> dict:

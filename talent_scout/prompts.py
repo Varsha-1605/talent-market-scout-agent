@@ -45,8 +45,10 @@ PLAN_SEARCH = """You plan a job-postings search for a talent market brief.
 
 Write:
 - title_variants: 1 to 5 job titles employers actually use in postings for this role in this country, most common first.
-  Variants are different names for the same job (e.g. "Data Analyst", "Business Analyst", "BI Analyst"),
-  not seniority levels. Do not add words like Junior, Senior, Lead or Principal unless a seniority is given,
+  Variants are different names for the same job, not neighbouring jobs and not seniority levels.
+  Example for Data Analyst: "Data Analyst", "Analytics Analyst", "Reporting Analyst", "BI Analyst".
+  Not variants of Data Analyst: "Data Scientist", "Data Engineer", "Quantitative Analyst" (different jobs).
+  It is fine to give fewer than 5 if there are fewer real variants. Do not add words like Junior, Senior, Lead or Principal unless a seniority is given,
   and then only that seniority.
 - location: as Adzuna would understand it (city, state or region).
 - country_code: two-letter lowercase code.
