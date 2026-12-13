@@ -6,6 +6,7 @@ import math
 import time
 
 from langchain_core.messages import HumanMessage, SystemMessage
+from langgraph.store.base import BaseStore
 from langgraph.types import Send, interrupt
 
 from talent_scout import prompts
@@ -30,6 +31,7 @@ from talent_scout.salary import (
     parse_pay_quote,
     quote_appears_in_posting,
 )
+from talent_scout.storage import get_preferences
 from talent_scout.skills import (
     check_skill_groups,
     count_shares,
@@ -58,16 +60,30 @@ def describe_request(request: dict) -> str:
     return "\n".join(lines)
 
 
-async def load_preferences(state: dict) -> dict:
-    """Load the user's saved preferences (empty until the Store is added in step 9)."""
+async def load_preferences(state: dict, *, store: BaseStore | None = None) -> dict:
+    """Load the user's saved preferences from the Store and start the run's counters.
+
+    A saved seniority fills a request that has none (so it isn't asked again); a saved currency is
+    used by compute_market_stats when the request names none.
+    """
+    preferences = await get_preferences(store, state.get("user_id"))
+    request = dict(state["request"])
+    notes = []
+    if preferences:
+        notes.append(f"Saved preferences loaded: {', '.join(f'{k} {v}' for k, v in sorted(preferences.items()))}.")
+    if not request.get("seniority") and preferences.get("seniority"):
+        request["seniority"] = preferences["seniority"]
+        notes.append(f"Seniority '{preferences['seniority']}' comes from your saved preference.")
     return {
+        "request": request,
         "run_started_at": time.time(),
-        "preferences": {},
+        "preferences": preferences,
         "broaden_attempts": 0,
         "adzuna_calls_used": 0,
         "cache_hits": 0,
         "adzuna_retries": 0,
         "postings": [],
+        "notes": notes,
     }
 
 
@@ -341,8 +357,11 @@ async def compute_market_stats(state: dict) -> dict:
     """
     request = state["request"]
     country = state["search_plan"]["country_code"]
+    saved = (state.get("preferences") or {}).get("currency")
     if request.get("currency"):
         currency, currency_source = request["currency"], "request"
+    elif saved:
+        currency, currency_source = saved, "saved preference"
     else:
         currency, currency_source = default_currency(country), "country default"
     local_currency = LOCAL_CURRENCY[country]

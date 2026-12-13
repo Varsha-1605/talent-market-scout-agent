@@ -1,0 +1,57 @@
+"""Step 9 unit tests: saved preferences (in-memory store) and how the run uses them."""
+
+import pytest
+from langgraph.store.memory import InMemoryStore
+
+from talent_scout import nodes
+from talent_scout.storage import get_preferences, save_preferences
+
+
+async def test_save_merge_and_remove_preferences():
+    store = InMemoryStore()
+    assert await get_preferences(store, "ana") == {}
+    await save_preferences(store, "ana", {"currency": "USD"})
+    await save_preferences(store, "ana", {"seniority": "mid-level"})
+    assert await get_preferences(store, "ana") == {"currency": "USD", "seniority": "mid-level"}
+    await save_preferences(store, "ana", {"currency": ""})  # empty value removes it
+    assert await get_preferences(store, "ana") == {"seniority": "mid-level"}
+    assert await get_preferences(store, "someone-else") == {}  # preferences are per user
+    with pytest.raises(ValueError):
+        await save_preferences(store, "ana", {"colour": "blue"})
+
+
+async def test_load_preferences_fills_a_missing_seniority():
+    store = InMemoryStore()
+    await save_preferences(store, "ana", {"seniority": "mid-level", "currency": "USD"})
+    update = await nodes.load_preferences({"request": {"role": "Engineer", "location": "Texas"}, "user_id": "ana"}, store=store)
+    assert update["preferences"] == {"seniority": "mid-level", "currency": "USD"}
+    assert update["request"]["seniority"] == "mid-level"
+    asked = await nodes.load_preferences(
+        {"request": {"role": "Engineer", "location": "Texas", "seniority": "senior"}, "user_id": "ana"}, store=store
+    )
+    assert asked["request"]["seniority"] == "senior"  # the request wins over the preference
+
+
+async def test_load_preferences_without_a_store():
+    update = await nodes.load_preferences({"request": {"role": "Nurse", "location": "London"}, "user_id": "cli"})
+    assert update["preferences"] == {} and update["notes"] == []
+
+
+@pytest.mark.parametrize("request_currency, saved, expected", [
+    ("INR", {"currency": "USD"}, ("INR", "request")),
+    (None, {"currency": "USD"}, ("USD", "saved preference")),
+    (None, {}, ("INR", "country default")),
+])
+async def test_currency_order(monkeypatch, request_currency, saved, expected):
+    async def fake_rate(from_currency, to_currency):
+        return {"from": from_currency, "to": to_currency, "rate": 1.0, "source": "test", "date": "2026-12-11"}
+
+    monkeypatch.setattr(nodes, "get_rate", fake_rate)
+    state = {
+        "request": {"currency": request_currency},
+        "preferences": saved,
+        "search_plan": {"country_code": "in"},
+        "postings": [],
+    }
+    update = await nodes.compute_market_stats(state)
+    assert (update["currency"], update["currency_source"]) == expected

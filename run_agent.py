@@ -3,6 +3,9 @@
 Examples:
     uv run run_agent.py "Data Analyst, Bangalore"
     uv run run_agent.py --role "Engineer" --location "Texas"
+    uv run run_agent.py --thread-id <id>                 # resume a paused run (Postgres mode)
+    uv run run_agent.py --save-currency USD             # save a preference for --user-id (default "cli")
+    uv run run_agent.py "Data Analyst"                  # location from your saved preference
 """
 
 import argparse
@@ -18,6 +21,7 @@ from talent_scout.brief_markdown import write_brief_markdown, write_questions_ma
 from talent_scout.graph import build_graph
 from talent_scout.models import HiringRequest
 from talent_scout.plan_edits import apply_plan_edits
+from talent_scout.storage import get_preferences, open_storage, save_preferences
 
 
 def parse_args() -> argparse.Namespace:
@@ -29,17 +33,23 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--work-mode", choices=["remote", "hybrid", "on-site"])
     parser.add_argument("--currency", choices=["INR", "USD"])
     parser.add_argument("--no-cache", action="store_true", help="Ignore cached Adzuna responses for this run")
+    parser.add_argument("--thread-id", help="Resume the paused run with this id")
+    parser.add_argument("--user-id", default="cli", help="Whose saved preferences to use (default: cli)")
+    parser.add_argument("--save-currency", choices=["INR", "USD", "none"], help="Save a preferred currency (none: remove)")
+    parser.add_argument("--save-location", help="Save a default location (none: remove)")
+    parser.add_argument("--save-seniority", help="Save a default seniority, e.g. mid-level (none: remove)")
     return parser.parse_args()
 
 
-def build_request(args: argparse.Namespace) -> HiringRequest:
+def build_request(args: argparse.Namespace, saved: dict) -> HiringRequest:
     role, location = args.role, args.location
     if args.request:
-        if "," not in args.request:
-            sys.exit('Give the request as "Role, Location", or use --role and --location.')
-        role, location = (part.strip() for part in args.request.split(",", 1))
+        role, _, location = (part.strip() for part in args.request.partition(","))
+    if not location and saved.get("location"):
+        location = saved["location"]
+        print(f"Location '{location}' comes from your saved preference.")
     if not role or not location:
-        sys.exit("Both a role and a location are needed.")
+        sys.exit('Give the request as "Role, Location" (or --role and --location), or save a default location.')
     request = HiringRequest(
         role=role, location=location, seniority=args.seniority, work_mode=args.work_mode, currency=args.currency
     )
@@ -100,27 +110,52 @@ def ask_plan_review(plan: dict) -> dict:
             return {"approved": True, "edits": edits}
 
 
+def answer_pause(pause: dict) -> Command:
+    if pause["kind"] == "questions":
+        return Command(resume=ask_answers(pause["questions"]))
+    if pause["kind"] == "plan":
+        return Command(resume=ask_plan_review(pause["plan"]))
+    sys.exit(f"Unknown pause: {pause}")
+
+
 async def main() -> None:
     args = parse_args()
-    request = build_request(args)
-    graph = build_graph()
-    thread_id = str(uuid.uuid4())
+    async with open_storage() as (checkpointer, store, mode):
+        print(f"Storage: {mode} mode")
+        updates = {"currency": args.save_currency, "location": args.save_location, "seniority": args.save_seniority}
+        updates = {key: "" if value.lower() == "none" else value for key, value in updates.items() if value}
+        if updates:
+            saved = await save_preferences(store, args.user_id, updates)
+            print(f"Saved preferences for '{args.user_id}': {saved}")
+            if not (args.request or args.role or args.thread_id):
+                return
+        await run(args, build_graph(checkpointer, store), store)
+
+
+async def run(args: argparse.Namespace, graph, store) -> None:
+    if args.thread_id:
+        thread_id = args.thread_id
+        next_input = None  # resume from the saved checkpoint
+    else:
+        request = build_request(args, await get_preferences(store, args.user_id))
+        thread_id = str(uuid.uuid4())
+        next_input = {"request": request.model_dump(), "user_id": args.user_id}
     config = {"configurable": {"thread_id": thread_id}}
     print(f"Thread: {thread_id}")
 
-    next_input = {"request": request.model_dump(), "user_id": "cli"}
     while True:
-        await graph.ainvoke(next_input, config)
+        if next_input is not None:
+            await graph.ainvoke(next_input, config)
         snapshot = await graph.aget_state(config)
+        if next_input is None and not snapshot.values:
+            sys.exit(f"No saved run with thread id {thread_id} (in memory mode, runs don't survive a restart).")
         if not snapshot.interrupts:
             break
-        pause = snapshot.interrupts[0].value
-        if pause["kind"] == "questions":
-            next_input = Command(resume=ask_answers(pause["questions"]))
-        elif pause["kind"] == "plan":
-            next_input = Command(resume=ask_plan_review(pause["plan"]))
-        else:
-            sys.exit(f"Unknown pause: {pause}")
+        try:
+            next_input = answer_pause(snapshot.interrupts[0].value)
+        except (EOFError, KeyboardInterrupt):
+            print(f"\nPaused. Resume later with: uv run run_agent.py --thread-id {thread_id}")
+            return
 
     state = snapshot.values
     if state.get("clarifying_answers"):
@@ -147,4 +182,8 @@ async def main() -> None:
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    if sys.platform == "win32":
+        # psycopg's async connections need a selector event loop; Windows defaults to the proactor loop.
+        asyncio.run(main(), loop_factory=asyncio.SelectorEventLoop)
+    else:
+        asyncio.run(main())

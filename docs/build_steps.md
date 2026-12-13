@@ -335,18 +335,19 @@ Added while building: `parse_pay_quote()` skips numbers followed by "years" or "
   - `AsyncPostgresSaver` and `AsyncPostgresStore`, with `.setup()` on both
   - without `DATABASE_URL`: `MemorySaver` and `InMemoryStore`, and a clear warning
 - **Preferences:** `get_preferences()` and `save_preferences()` in namespace `("preferences", user_id)`. `load_preferences` reads them, and the currency order is: request, then preference, then country default.
-- **CLI:** `--thread-id` to resume a paused run, `--save-currency`, `--save-location`, `--save-seniority`, `--user-id`.
+- **CLI:** `--thread-id` to resume a paused run, `--save-currency`, `--save-location`, `--save-seniority`, `--user-id`. The value `none` removes a saved preference. A saved seniority fills a request that has none (so it isn't asked); a saved location lets the CLI take a role alone. Stopping at a pause (Ctrl+C or end of input) prints the resume command.
 - **Windows:** the CLI and server use `asyncio.SelectorEventLoop`.
 
 **Expected:**
-- [ ] With `DATABASE_URL`: the tables are created, and the startup message says "Postgres mode"
-- [ ] Without it: a warning is printed, and a full run still works in memory mode
-- [ ] **Restart test:** start "Engineer, Texas", stop the CLI at the clarifying pause, then run `uv run run_agent.py --thread-id <id>`. It resumes at the same pause.
-- [ ] **Preference test:** `--save-currency USD`, then a new "Data Analyst, Bangalore" run. The brief is in USD, with the currency source "saved preference".
+- [x] With `DATABASE_URL`: the tables are created, and the startup message says "Postgres mode"
+- [x] Without it: a warning is printed, and a full run still works in memory mode (small Bangalore run, target 50)
+- [x] **Restart test:** start "Engineer, Texas", stop the CLI at the clarifying pause, then run `uv run run_agent.py --thread-id <id>`. It resumes at the same pause.
+- [x] **Preference test:** `--save-currency USD`, then a new "Data Analyst, Bangalore" run. The brief is in USD, with the currency source "saved preference".
+- [x] Unit tests (in-memory store): save, merge and remove preferences, per user; a saved seniority fills a missing one but never overrides the request; currency order is request, then saved preference, then country default
 
 **Summary:**
 - **Wanted:** paused runs and saved preferences survive a restart through Neon Postgres, and the app still runs without a database.
-- **Got:**
+- **Got:** as wanted. On Neon, a paused Texas run resumed in a new process with `--thread-id`, and a saved USD preference was used by a new Bangalore run. Without a database the app warns and a full run works in memory. 125 unit tests pass.
 
 ---
 

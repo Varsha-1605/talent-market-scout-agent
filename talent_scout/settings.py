@@ -19,7 +19,7 @@ ADZUNA_BASE_URL = "https://api.adzuna.com/v1/api/jobs"
 MAX_ADZUNA_CALLS_PER_RUN = int(os.getenv("MAX_ADZUNA_CALLS_PER_RUN", "25"))
 USE_CACHE = os.getenv("USE_CACHE", "true").strip().lower() in ("1", "true", "yes")
 
-DATABASE_URL = os.getenv("DATABASE_URL", "")
+DATABASE_URL = os.getenv("DATABASE_URL", "").strip()  # blank or whitespace: memory mode
 
 # Countries the Adzuna jobs API covers: two-letter code -> name.
 ADZUNA_COUNTRIES = {
