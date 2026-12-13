@@ -17,17 +17,17 @@ def pay(low=None, high=None, predicted=False):
 
 
 def test_annual_salary_uses_midpoint():
-    assert normalise_salary(pay(80_000, 100_000), "USD", 1.0) == {"annual": 90_000, "status": "annual"}
+    assert normalise_salary(pay(80_000, 100_000), "USD", 1.0) == {"annual": 90_000, "low": 80_000, "high": 100_000, "status": "annual"}
 
 
 def test_hourly_salary_becomes_annual():
     result = normalise_salary(pay(40, 50), "USD", 1.0)
-    assert result == {"annual": 45 * 2080, "status": "hourly_converted"}
+    assert result == {"annual": 45 * 2080, "low": 40 * 2080, "high": 50 * 2080, "status": "hourly_converted"}
 
 
 def test_monthly_salary_becomes_annual():
     result = normalise_salary(pay(50_000, 70_000), "INR", 1.0)  # ₹60,000 a month
-    assert result == {"annual": 720_000, "status": "monthly_converted"}
+    assert result == {"annual": 720_000, "low": 600_000, "high": 840_000, "status": "monthly_converted"}
 
 
 def test_one_sided_salary_uses_the_value_given():

@@ -18,6 +18,7 @@ HIGH_DEMAND_MARKET_SIZE = 1000
 LOW_DEMAND_MARKET_SIZE = 150
 NARROW_PAY_SPREAD = 0.25
 MIN_PAY_POSTINGS_FOR_SPREAD = 15  # with fewer disclosed salaries the spread is "unknown"
+MIN_PAY_POSTINGS_FOR_BAND = 3  # with fewer, there is no percentile band: the advertised ranges are shown
 
 CONFIDENCE_ORDER = ["Low", "Medium", "High"]
 
@@ -56,14 +57,29 @@ def cap_skill_confidence(confidence: str, share: float) -> str:
 def choose_salary_band(pay: dict | None) -> dict:
     """The recommended band: always the 25th-75th percentile of fetched postings that disclose real pay.
 
+    With fewer than 3 such postings there is no band ("advertised_ranges" holds their own pay instead).
     Adzuna's market-wide histogram is never used here. Returns the band, its confidence and,
     for thin data, a note for the run notes.
     """
     disclosed = (pay or {}).get("disclosed", 0)
     if not disclosed:
         return {"available": False, "disclosed": 0, "confidence": None, "note": "Not enough disclosed pay for a salary band."}
+    if disclosed < MIN_PAY_POSTINGS_FOR_BAND:
+        return {
+            "available": True,
+            "low": None,
+            "median": None,
+            "high": None,
+            "advertised_ranges": pay["advertised_ranges"],
+            "disclosed": disclosed,
+            "source": "fetched_postings",
+            "confidence": "Low",
+            "note": f"No salary band: only {count_of(disclosed, 'posting')} {verb(disclosed, 'discloses', 'disclose')} "
+                    f"pay (a band needs at least {MIN_PAY_POSTINGS_FOR_BAND}).",
+        }
     band = {
         "available": True,
+        "advertised_ranges": [],
         "low": pay["p25"],
         "median": pay["median"],
         "high": pay["p75"],

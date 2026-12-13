@@ -10,8 +10,17 @@ from test_brief import brief_state, draft
 
 import run_agent
 from talent_scout import brief_nodes, nodes
-from talent_scout.brief_facts import build_facts, data_limits
-from talent_scout.brief_markdown import write_brief_markdown
+from talent_scout.brief_facts import (
+    build_facts,
+    data_limits,
+    recommend_job_title,
+    recommend_lead_skills,
+    recommend_salary_band,
+)
+from talent_scout.brief_markdown import recommendations_markdown, write_brief_markdown
+from talent_scout.market_stats import compute_salary_stats
+from talent_scout.salary import normalise_salary
+from talent_scout.scoring import choose_salary_band
 from talent_scout.state import AgentState
 from talent_scout.wording import count_of, singular_basis
 
@@ -112,6 +121,33 @@ async def test_outlook_confidence_thresholds(count, confidence):
     state = brief_state(disclosed=0)
     state["postings_analysed"] = count
     assert (await brief_nodes.decide_outlook(state))["outlook"]["confidence"] == confidence
+
+
+@pytest.mark.parametrize("salaries, sentence", [
+    ([(1_800_000, 2_600_000)], "1 posting discloses pay: ₹18–26 lakh a year."),
+    ([(2_200_000, None)], "1 posting discloses pay: ₹22 lakh a year."),
+    ([(1_800_000, 2_600_000), (1_200_000, 1_200_000)], "2 postings disclose pay: ₹18–26 lakh and ₹12 lakh a year."),
+])
+def test_one_or_two_disclosing_postings_show_their_own_pay(salaries, sentence):
+    postings = [{"salary_min": low, "salary_max": high} for low, high in salaries]
+    state = brief_state(disclosed=0)
+    pay = compute_salary_stats([normalise_salary(posting, "INR", 1.0) for posting in postings])
+    state["market_stats"]["fetched_postings"]["pay"] = pay
+
+    band = recommend_salary_band(state)
+    assert (band["status"], band["confidence"], band["median"]) == ("advertised", "Low", None)
+    assert next(fact for fact in build_facts(state) if fact["topic"] == "pay")["statement"] == sentence
+    markdown = "\n".join(recommendations_markdown({
+        "job_title": recommend_job_title(state), "salary_band": band,
+        "lead_skills": recommend_lead_skills(state), "action_points": [],
+    }))
+    assert sentence in markdown and "middle 50%" not in markdown
+
+
+def test_three_disclosing_postings_give_a_band():
+    salaries = [normalise_salary({"salary_min": amount, "salary_max": amount}, "INR", 1.0) for amount in (1e6, 2e6, 3e6)]
+    pay = compute_salary_stats(salaries)
+    assert pay["advertised_ranges"] == [] and choose_salary_band(pay)["median"] == 2e6
 
 
 def test_singular_wording():

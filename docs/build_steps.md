@@ -26,7 +26,8 @@
 
 **Salary band confidence:** the band always comes from fetched postings that disclose real pay.
 - 15 or more disclosing postings (`MIN_PAY_POSTINGS_FOR_SPREAD`): the normal count rule and caps apply.
-- 1–14: the band is tagged Low, and the run notes say so.
+- 3–14: the band is tagged Low, and the run notes say so.
+- 1–2 (`MIN_PAY_POSTINGS_FOR_BAND` = 3): no percentile band; each posting's own advertised range is shown, tagged Low.
 - None: there's no band, and the brief says "not enough disclosed pay".
 
 ### Hiring outlook (exactly one; decided in Python, the model writes only the one-line reason)
@@ -295,7 +296,7 @@ Added while building: `parse_pay_quote()` skips numbers followed by "years" or "
 - **Facts cover:** demand, pay, skills, and the work-mode and seniority shares. If the request named a seniority or work mode, the facts include how many postings match it. Each becomes an insight with a confidence tag.
 - **Salary band (`choose_salary_band()`):** always the 25th–75th percentile of fetched postings that disclose real pay, never the histogram.
   - 15 or more disclosing postings: the normal confidence rules apply.
-  - 1–14: tagged Low, and the run notes say so.
+  - 3–14: tagged Low, and the run notes say so. 1–2: each posting's own advertised range instead of a band.
   - None: no band; the brief says "not enough disclosed pay".
 - **Adzuna's histogram** is shown in its own labelled "Market-wide context (Adzuna)" section, never as the recommendation.
 - **`brief_markdown.py`:** `write_brief_markdown()`.
@@ -363,6 +364,7 @@ Added while building: `parse_pay_quote()` skips numbers followed by "years" or "
 - This file and `.env.example` name the model that batch analysis and skill grouping really use.
 - The outlook has its own confidence tag from the number of postings analysed (High 50 or more, Medium 15–49, Low below 15). When it is Low, Python writes the reason and says it is directional only.
 - Templated text agrees in number ("1 job", "1 posting").
+- With 1–2 disclosing postings, their advertised pay ranges are shown instead of a percentile band.
 
 **Expected:**
 - [x] Unit tests in `tests/test_fixes.py` pass, with all earlier tests
@@ -445,6 +447,7 @@ Added while building: `parse_pay_quote()` skips numbers followed by "years" or "
   - the model drives `search_jobs` (titles, location, days, pages), while the salary histogram is a fixed Python fetch for context, because in live runs the model never chose to call it as a tool
   - the clear sample doesn't go fully "straight through": it skips the clarifying pause but stops at the plan pause, which is the recommended extra (the user approves or edits the plan)
   - the outlook combines signals from two sources, so it lists each signal with its source (market size from Adzuna's market-wide data; pay spread from fetched postings) and never merges them into one statistic
+  - failure mode: a tag can differ between related lines (the "open jobs" insight is Medium while the outlook is Low), because Adzuna's open-job count and the number of postings analysed are different evidence
   - skill concentration was dropped from the outlook (Adzuna's short extracts make skill shares too low to mean anything); a hiring-pace signal (share posted in the last 7 days) goes under what's next
 - LangSmith keys as optional in `.env.example`.
 

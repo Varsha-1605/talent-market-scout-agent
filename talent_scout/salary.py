@@ -94,7 +94,8 @@ def normalise_salary(posting: dict, local_currency: str, rate: float) -> dict:
 
     `posting` has salary_min, salary_max and, when the period is known (pay from the posting text),
     salary_period ("year", "month" or "hour"). Without a period, the cut-offs decide.
-    Returns {"annual": float | None, "status": ...}. Status is one of:
+    Returns {"annual": float | None, "status": ...}; a usable salary also has "low" and "high", the
+    advertised range in the same units ("annual" is its midpoint). Status is one of:
     annual, hourly_converted, monthly_converted (used in pay stats), or
     predicted, missing, implausible (left out of pay stats).
     """
@@ -120,4 +121,5 @@ def normalise_salary(posting: dict, local_currency: str, rate: float) -> dict:
     if annual_local < 1 or annual_local > implausible_above:
         return {"annual": None, "status": "implausible"}
     status = {"year": "annual", "month": "monthly_converted", "hour": "hourly_converted"}[period]
-    return {"annual": annual_local * rate, "status": status}
+    to_annual = PERIOD_FACTORS[period] * rate
+    return {"annual": annual_local * rate, "low": min(amounts) * to_annual, "high": max(amounts) * to_annual, "status": status}

@@ -197,10 +197,12 @@ class JobTitleRecommendation(BaseModel):
 
 
 class SalaryBandRecommendation(BaseModel):
-    status: Literal["recommended", "indicative", "none"]  # recommended: Medium/High; indicative: Low
+    # recommended: Medium/High; indicative: Low; advertised: too few for a band, so each posting's own range
+    status: Literal["recommended", "indicative", "advertised", "none"]
     low: float | None
     median: float | None
     high: float | None
+    advertised_ranges: list[dict]  # {"low", "high"} per posting, only when status is "advertised"
     currency: str
     disclosed: int  # postings that disclose pay
     confidence: Confidence | None

@@ -63,7 +63,9 @@ def test_spread_is_unknown_with_few_disclosed_salaries():
 
 
 def pay(disclosed: int, spread: float = 0.3) -> dict:
-    return {"disclosed": disclosed, "p25": 80_000, "median": 100_000, "p75": 110_000, "pay_spread": spread}
+    advertised = [{"low": 80_000, "high": 110_000}] * disclosed if disclosed < 3 else []
+    return {"disclosed": disclosed, "p25": 80_000, "median": 100_000, "p75": 110_000, "pay_spread": spread,
+            "advertised_ranges": advertised}
 
 
 def test_salary_band_rules():

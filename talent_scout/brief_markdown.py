@@ -3,7 +3,7 @@
 brief.md is for the client: the technical run log stays in brief.json (run_notes).
 """
 
-from talent_scout.brief_facts import format_count, format_money, format_percent, histogram_bracket
+from talent_scout.brief_facts import advertised_pay_sentence, format_count, format_money, format_percent, histogram_bracket
 from talent_scout.scoring import MIN_PAY_POSTINGS_FOR_SPREAD
 from talent_scout.wording import count_of, singular_basis, verb
 
@@ -37,10 +37,13 @@ def recommendations_markdown(recommendations: dict) -> list[str]:
 
     band = recommendations["salary_band"]
     currency = band["currency"]
-    heading = {"recommended": "Recommended salary band", "indicative": "Indicative salary band", "none": "Salary band"}
+    heading = {"recommended": "Recommended salary band", "indicative": "Indicative salary band",
+               "advertised": "Advertised pay (too few postings for a salary band)", "none": "Salary band"}
     lines += ["", f"### {heading[band['status']]}", ""]
     if band["status"] == "none":
         lines.append("Not enough disclosed pay for a salary band.")
+    elif band["status"] == "advertised":
+        lines.append(f"{advertised_pay_sentence(band['advertised_ranges'], currency)} *Confidence: {band['confidence']}*")
     else:
         lines.append(
             f"**{format_money(band['low'], currency)} – {format_money(band['high'], currency)}** a year "
@@ -108,7 +111,7 @@ def write_brief_markdown(brief: dict) -> str:
 
     lines += ["", "## Market-wide context (Adzuna)", "",
               "*Adzuna's own counts and salary data for the whole market, including its salary estimates. "
-              "Context only: the salary band above comes from the postings we analysed.*", ""]
+              "Context only: the salary figures above come from the postings we analysed.*", ""]
     if market.get("market_size") is not None:
         lines.append(f"- Open jobs matching the main title in {brief['data_area']}: {format_count(market['market_size'])}")
     histogram = market.get("salary_histogram")

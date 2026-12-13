@@ -50,6 +50,22 @@ def format_money(amount: float, currency: str) -> str:
     return f"{sign}{rounded:,.0f}" if sign else f"{currency} {rounded:,.0f}"
 
 
+def format_range(low: float, high: float, currency: str) -> str:
+    """"₹18–26 lakh", "$95,000–$120,000", or the single value when both ends print the same."""
+    low_text, high_text = format_money(low, currency), format_money(high, currency)
+    if low_text == high_text:
+        return low_text
+    if currency == "INR":
+        return f"{low_text.removesuffix(' lakh')}–{high_text.removeprefix('₹')}"
+    return f"{low_text}–{high_text}"
+
+
+def advertised_pay_sentence(ranges: list[dict], currency: str) -> str:
+    """Each posting's own pay, e.g. "1 posting discloses pay: ₹18–26 lakh a year."."""
+    listed = " and ".join(format_range(entry["low"], entry["high"], currency) for entry in ranges)
+    return f"{count_of(len(ranges), 'posting')} {verb(len(ranges), 'discloses', 'disclose')} pay: {listed} a year."
+
+
 def format_percent(share: float) -> str:
     """Whole percentages: "42%"."""
     return f"{round(share * 100)}%"
@@ -123,10 +139,10 @@ def build_facts(state: dict) -> list[dict]:
     pay = fetched["pay"]
     band = choose_salary_band(pay)
     if band["available"]:
-        money = {key: format_money(band[key], currency) for key in ("low", "median", "high")}
-        if band["disclosed"] == 1:
-            statement = f"Only 1 posting discloses pay: {money['median']} a year."
+        if band["advertised_ranges"]:
+            statement = advertised_pay_sentence(band["advertised_ranges"], currency)
         else:
+            money = {key: format_money(band[key], currency) for key in ("low", "median", "high")}
             statement = (
                 f"Disclosed annual pay: median {money['median']}; the middle 50% earn {money['low']} to "
                 f"{money['high']} ({count_of(band['disclosed'], 'posting')} disclose pay)."
@@ -260,16 +276,21 @@ def seniority_caveat(state: dict) -> str | None:
 
 
 def recommend_salary_band(state: dict) -> dict:
-    """Recommended (Medium or High confidence) or indicative (Low) band, from fetched postings only."""
+    """Recommended (Medium or High confidence) or indicative (Low) band, from fetched postings only;
+    with fewer than 3 disclosing postings, their advertised ranges instead of a band."""
     band = choose_salary_band(state["market_stats"]["fetched_postings"]["pay"])
     currency = state["market_stats"]["currency"]
     if not band["available"]:
         return {"status": "none", "low": None, "median": None, "high": None, "currency": currency, "disclosed": 0,
-                "confidence": None, "note": band["note"], "caveat": None}
-    status = "indicative" if band["confidence"] == "Low" else "recommended"
+                "advertised_ranges": [], "confidence": None, "note": band["note"], "caveat": None}
+    if band["advertised_ranges"]:
+        status = "advertised"
+    else:
+        status = "indicative" if band["confidence"] == "Low" else "recommended"
     return {"status": status, "low": band["low"], "median": band["median"], "high": band["high"], "currency": currency,
+            "advertised_ranges": band["advertised_ranges"],
             "disclosed": band["disclosed"], "confidence": band["confidence"], "note": band["note"],
-            "caveat": seniority_caveat(state)}
+            "caveat": None if status == "advertised" else seniority_caveat(state)}
 
 
 def recommend_lead_skills(state: dict) -> dict:
