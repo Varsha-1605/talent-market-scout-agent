@@ -4,7 +4,7 @@ import pytest
 from pydantic import ValidationError
 
 from talent_scout.models import RequestCheck
-from talent_scout.nodes import route_after_check, route_after_clarify
+from talent_scout.nodes import add_follow_up_questions, route_after_check, route_after_clarify
 from talent_scout.settings import is_supported_country
 
 
@@ -28,7 +28,7 @@ def test_route_after_clarify():
 def make_check(questions, is_clear=False):
     return RequestCheck(
         is_clear=is_clear, reason="r", role="Engineer", location="Texas", country_code="us",
-        clarifying_questions=questions,
+        clarifying_questions=questions, location_is_broad_area=True,
     )
 
 
@@ -50,6 +50,22 @@ def test_request_check_clear_request_has_no_questions():
     assert make_check(None, is_clear=True).clarifying_questions is None
     with pytest.raises(ValidationError):
         make_check(["a"], is_clear=True)
+
+
+def test_follow_up_questions_for_broad_area_and_no_seniority():
+    questions = add_follow_up_questions(["Which kind of engineer?"], "Texas", True, None)
+    assert len(questions) == 3
+    assert "whole of Texas" in questions[1]
+    assert "seniority" in questions[2]
+
+
+def test_follow_up_questions_for_city_with_seniority_given():
+    assert add_follow_up_questions(["Which kind of manager?"], "Bangalore", False, "senior") == ["Which kind of manager?"]
+
+
+def test_follow_up_questions_never_more_than_three():
+    questions = add_follow_up_questions(["Role?", "Place?"], "Texas", True, None)
+    assert questions == ["Role?", "Place?", "Should I search the whole of Texas, or one city in it (which one)?"]
 
 
 def test_is_supported_country():

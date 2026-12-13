@@ -28,6 +28,25 @@ async def load_preferences(state: dict) -> dict:
     return {"preferences": {}, "adzuna_calls_used": 0}
 
 
+MAX_CLARIFYING_QUESTIONS = 3
+
+
+def add_follow_up_questions(
+    questions: list[str], location: str, location_is_broad_area: bool, seniority: str | None
+) -> list[str]:
+    """Add the standard follow-up questions to an unclear request's questions, up to 3 in total.
+
+    The LLM asks about what made the request unclear; these two are added by rule:
+    whole area or one city (if the location is a state or region), and seniority (if none was given).
+    """
+    questions = list(questions)
+    if location_is_broad_area:
+        questions.append(f"Should I search the whole of {location}, or one city in it (which one)?")
+    if not seniority:
+        questions.append("Which seniority level: entry, mid or senior?")
+    return questions[:MAX_CLARIFYING_QUESTIONS]
+
+
 async def check_request(state: dict) -> dict:
     """Ask the LLM whether the request is clear enough to search for."""
     request = state["request"]
@@ -35,13 +54,22 @@ async def check_request(state: dict) -> dict:
     check: RequestCheck = await model.ainvoke(
         [SystemMessage(prompts.CHECK_REQUEST), HumanMessage(describe_request(request))]
     )
+    questions = []
+    assumptions = []
+    if not check.is_clear:
+        questions = add_follow_up_questions(
+            check.clarifying_questions, check.location, check.location_is_broad_area, request.get("seniority")
+        )
+    elif check.location_is_broad_area:
+        assumptions.append(f"Searching the whole of {check.location}, as no city was given.")
     return {
         "request_is_clear": check.is_clear,
-        "clarifying_questions": check.clarifying_questions or [],
+        "clarifying_questions": questions,
         "role": check.role,
         "location": check.location,
         "country_code": check.country_code.strip().lower(),
         "seniority": request.get("seniority"),
+        "assumptions": assumptions,
         "notes": [f"Request check: {'clear' if check.is_clear else 'unclear'}. {check.reason}"],
     }
 

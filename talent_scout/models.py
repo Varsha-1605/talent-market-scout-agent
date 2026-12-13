@@ -36,6 +36,9 @@ class RequestCheck(BaseModel):
         max_length=3,
         description="1 to 3 short, targeted questions if the request is unclear; null if it is clear.",
     )
+    location_is_broad_area: bool = Field(
+        description="True if the location is a whole state, province or region; false if it is a city."
+    )
 
     @model_validator(mode="after")
     def questions_match_verdict(self):

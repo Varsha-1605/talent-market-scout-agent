@@ -17,11 +17,18 @@ The LOCATION is unclear only if the name commonly means two different places and
   Punjab (India or Pakistan?).
 
 The request is CLEAR when both the role and the location are clear. Otherwise it is UNCLEAR.
+A broad location (a state or region) is never a reason to mark a request unclear on its own.
 Seniority, work mode and currency are optional: never mark a request unclear only because they are missing.
 Never ask about a specialisation when the role already names one job family (do not ask "which kind of nurse?").
 
-If unclear, write 1 to 3 short, targeted questions, each about one ambiguity. Offer the likely options in the question.
-If clear, set clarifying_questions to null.
+If UNCLEAR: write 1 or 2 short questions, only about what made it unclear (which kind of role, which place).
+  Offer the likely options in each, e.g. "Which kind of engineer: software, civil, mechanical or another?"
+  Do not ask about seniority, or about a whole state versus a city: the agent adds those questions itself.
+If CLEAR: set clarifying_questions to null.
+
+Set location_is_broad_area to true if the location is a whole state, province or region (e.g. Texas, Karnataka),
+and false if it is a city (e.g. London, Bangalore).
+
 Always give your best reading of the role, the location and its two-letter country code."""
 
 READ_CLARIFYING_ANSWERS = """You turn a hiring request plus the user's answers to clarifying questions into a specific search request.
