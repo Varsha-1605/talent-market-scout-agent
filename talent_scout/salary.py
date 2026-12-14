@@ -71,50 +71,48 @@ PERIOD_WORDS = {
     "month": ("per month", "a month", "/month", "/mo", "monthly", " pm", "p.m"),
     "hour": ("per hour", "an hour", "/hour", "/hr", "hourly", " ph", "p/h"),
 }
-CURRENCY_SIGNS = {
-    "₹": "INR",
-    "rs": "INR",
-    "inr": "INR",
-    "lpa": "INR",
-    "lakh": "INR",
-    "lac": "INR",
-    "crore": "INR",
-    "$": "USD",
-    "usd": "USD",
-    "£": "GBP",
-    "gbp": "GBP",
-    "€": "EUR",
-    "eur": "EUR",
+# Signs and words that name a currency, checked in this order. A word counts only on its own: "rs" must
+# not be found inside "hours" or "dollars", nor "lac" inside "placement".
+CURRENCY_PATTERNS = {
+    "INR": re.compile(r"₹|(?<![a-z])(rs|inr|lpa|lakhs?|lacs?|crores?)(?![a-z])"),
+    "USD": re.compile(r"\$|(?<![a-z])(usd|us dollars?)(?![a-z])"),
+    "GBP": re.compile(r"£|(?<![a-z])gbp(?![a-z])"),
+    "EUR": re.compile(r"€|(?<![a-z])eur(?![a-z])"),
 }
-EXPERIENCE_AFTER_NUMBER = re.compile(r"\s*\+?\s*(years?|yrs?)\b")
+# Numbers in a pay quote that are not pay: "3+ years", "40 hours", "10%", "401k" (the US retirement plan).
+NOT_PAY_AFTER_NUMBER = re.compile(r"\s*\+?\s*((years?|yrs?|hours|hrs)\b|%)")
+RETIREMENT_PLAN = re.compile(r"(?<![$£€₹\d,.])401\s*\(?k\b\)?")
 NUMBER_WITH_UNIT = re.compile(
     r"(\d[\d,]*(?:\.\d+)?)\s*(lakhs?|lacs?|lpa|crores?|cr|million|mn|k|l|m)?\b", re.IGNORECASE
 )
+# A number below this with no unit of its own takes the unit written for the other end of the range.
+SHORT_NUMBER_LIMIT = 1_000
 
 
 def parse_pay_quote(quote: str) -> dict | None:
     """Read min, max, period and currency from pay text such as "CTC 6-10 LPA" or "$45/hr".
 
-    A unit written once applies to the whole range ("6-10 LPA" -> 6 lakh to 10 lakh).
+    A unit belongs to its own number, except that a short number shares the other end's unit
+    ("6-10 LPA" -> 6 lakh to 10 lakh; "$120,000 plus 50k" leaves 120,000 as it is).
     Returns None if the text holds no number.
     """
-    text = quote.lower()
+    text = RETIREMENT_PLAN.sub(" ", quote.lower())
     matches = [
-        (match.group(1), match.group(2) or "")
+        (float(match.group(1).replace(",", "")), match.group(2) or "")
         for match in NUMBER_WITH_UNIT.finditer(text)
-        if not EXPERIENCE_AFTER_NUMBER.match(text, match.end())  # skip "3+ years", "5 yrs"
-    ]
+        if not NOT_PAY_AFTER_NUMBER.match(text, match.end())
+    ][:2]
     if not matches:
         return None
-    units = [unit.lower() for _, unit in matches if unit]
-    shared_unit = units[-1] if units else ""
+    shared_unit = next((unit for _, unit in reversed(matches) if unit), "")
     amounts = []
-    for number, unit in matches[:2]:
-        multiplier = UNIT_MULTIPLIERS.get((unit or shared_unit).lower(), 1)
-        amounts.append(float(number.replace(",", "")) * multiplier)
+    for number, unit in matches:
+        if not unit and number < SHORT_NUMBER_LIMIT:
+            unit = shared_unit
+        amounts.append(number * UNIT_MULTIPLIERS.get(unit, 1))
 
     period = next((name for name, words in PERIOD_WORDS.items() if any(word in text for word in words)), None)
-    currency = next((code for sign, code in CURRENCY_SIGNS.items() if sign in text), None)
+    currency = next((code for code, pattern in CURRENCY_PATTERNS.items() if pattern.search(text)), None)
     return {"min": min(amounts), "max": max(amounts), "period": period, "currency": currency}
 
 

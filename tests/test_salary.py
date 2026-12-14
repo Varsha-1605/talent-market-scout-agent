@@ -67,3 +67,27 @@ def test_quote_must_appear_in_the_posting():
     assert quote_appears_in_posting("CTC 6-10 LPA", posting)
     assert quote_appears_in_posting("ctc 6-10 lpa", posting)
     assert not quote_appears_in_posting("CTC 8-12 LPA", posting)
+
+
+@pytest.mark.parametrize(
+    "quote, currency, low, high",
+    [
+        ("$45/hour, 40 hours a week", "USD", 45, 45),
+        ("100,000 to 120,000 US dollars per year", "USD", 100_000, 120_000),
+        ("$80,000 for this placement", "USD", 80_000, 80_000),
+        ("$120,000 a year plus 401k for all workers", "USD", 120_000, 120_000),
+    ],
+)
+def test_currency_and_units_are_not_read_out_of_other_words(quote, currency, low, high):
+    parsed = parse_pay_quote(quote)
+    assert (parsed["currency"], parsed["min"], parsed["max"]) == (currency, low, high)
+
+
+def test_a_unit_does_not_multiply_a_number_written_in_full():
+    parsed = parse_pay_quote("$120,000 plus 50k on target")
+    assert (parsed["min"], parsed["max"]) == (50_000, 120_000)
+
+
+@pytest.mark.parametrize("quote, currency", [("Rs.50,000 per month", "INR"), ("INR5,00,000", "INR"), ("8LPA", "INR")])
+def test_currency_written_next_to_the_number_is_still_found(quote, currency):
+    assert parse_pay_quote(quote)["currency"] == currency
