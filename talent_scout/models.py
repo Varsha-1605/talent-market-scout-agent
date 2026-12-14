@@ -1,4 +1,4 @@
-"""Pydantic models: the request, what the LLM must return, and (later) the brief.
+"""Pydantic models: the request, what the LLM must return, and the finished brief.
 
 Models the LLM fills in have no default values, because OpenAI strict
 structured output requires every field to be present in the answer.
@@ -95,7 +95,7 @@ class StatedPay(BaseModel):
 
 
 class PostingAnalysis(BaseModel):
-    """What the fast model reads from one posting."""
+    """What the model reads from one posting."""
 
     posting_id: str = Field(description="The posting's id exactly as given.")
     skills: list[str] = Field(
@@ -113,7 +113,7 @@ class PostingAnalysis(BaseModel):
 
 
 class BatchAnalysis(BaseModel):
-    """The fast model's answer for one batch of postings: one entry per posting."""
+    """The model's answer for one batch of postings: one entry per posting."""
 
     postings: list[PostingAnalysis]
 

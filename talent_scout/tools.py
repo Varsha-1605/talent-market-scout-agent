@@ -85,7 +85,7 @@ def add_page(report: dict, data: dict, from_cache: bool, retries: int) -> None:
 async def fetch_salary_histogram(what: str, where: str, country: str, use_cache: bool) -> dict:
     """Adzuna's market-wide salary distribution for a title and location (a plain fetch, not a tool).
 
-    Fetched once per run for the main title by fetch_postings. Market-wide context only:
+    Fetched once per run for the main title by compute_market_stats. Market-wide context only:
     it is Adzuna's own data, never mixed with the postings we fetched.
     """
     report = {"histogram": None, "calls": 0, "cache_hits": 0, "retries": 0, "errors": []}

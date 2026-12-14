@@ -1,6 +1,6 @@
 """Confidence tags, the salary band and the hiring outlook: fixed rules in plain Python.
 
-The thresholds are the ones in docs/build_steps.md ("Fixed thresholds").
+The thresholds are the constants below. They are judgement calls, not calibrated against hiring outcomes.
 """
 
 from talent_scout.wording import count_of, verb
