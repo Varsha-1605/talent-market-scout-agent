@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 
-from talent_scout import prompts, scoring
+from talent_scout import brief_rules, prompts
 from talent_scout.brief_facts import (
     HISTOGRAM_NOTE,
     MIN_POSTINGS_FOR_RECOMMENDATION,
@@ -24,10 +24,10 @@ from talent_scout.brief_facts import (
     required_outlook_values,
     seniority_sentence,
 )
+from talent_scout.brief_rules import cap_at_medium, confidence_for, lowest_confidence
 from talent_scout.llm import get_structured_model
 from talent_scout.models import BriefDraft, MarketBrief
 from talent_scout.nodes import postings_needed
-from talent_scout.scoring import cap_at_medium, confidence_for, lowest_confidence
 from talent_scout.wording import count_of, singular_basis
 
 OUTLOOK_RULE = (
@@ -47,13 +47,13 @@ MARKET_PAY_CAVEAT = "Adzuna's market-wide salary data includes its own salary es
 
 
 async def decide_outlook(state: dict) -> dict:
-    """Exactly one hiring outlook, decided by the fixed rule in scoring.decide_outlook (the model only explains it).
+    """Exactly one hiring outlook, decided by the fixed rule in brief_rules.decide_outlook (the model only explains it).
 
     Its confidence follows the number of postings analysed, with the same thresholds as the insights,
     and is at most Medium when a signal is unknown.
     """
     levels, signals = outlook_signals(state)
-    label = scoring.decide_outlook(levels)
+    label = brief_rules.decide_outlook(levels)
     analysed = state.get("postings_analysed", len(state["postings"]))
     confidence = confidence_for(analysed)
     confidence_note = None

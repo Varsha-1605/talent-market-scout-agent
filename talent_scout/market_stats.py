@@ -4,13 +4,13 @@ import statistics
 from collections import Counter
 from datetime import datetime, timezone
 
+from talent_scout.brief_rules import MIN_PAY_POSTINGS_FOR_BAND
 from talent_scout.postings import employer_key
-from talent_scout.scoring import MIN_PAY_POSTINGS_FOR_BAND
 
 USED_STATUSES = ("annual", "hourly_converted", "monthly_converted")
 
 
-def one_per_key(salaries: list[dict], key_of) -> list[dict]:
+def keep_one_salary_per_key(salaries: list[dict], key_of) -> list[dict]:
     """One salary for each key, taking the middle one where they differ. A salary whose key is None is kept."""
     groups = {}
     for number, salary in enumerate(salaries):
@@ -29,7 +29,7 @@ def collapse_repeats(salaries: list[dict]) -> list[dict]:
     def range_key(salary):
         return (salary["employer"], salary["low"], salary["high"]) if salary.get("employer") else None
 
-    return one_per_key(one_per_key(salaries, title_key), range_key)
+    return keep_one_salary_per_key(keep_one_salary_per_key(salaries, title_key), range_key)
 
 
 def compute_salary_stats(salaries: list[dict]) -> dict:

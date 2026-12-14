@@ -26,7 +26,7 @@ class RunError(Exception):
         self.status_code = status_code
 
 
-class RunManager:
+class BackgroundRuns:
     def __init__(self, graph):
         self.graph = graph
         self.tasks: dict[str, asyncio.Task] = {}
@@ -38,9 +38,9 @@ class RunManager:
     def start(self, thread_id: str, graph_input: dict | Command) -> None:
         """Run the graph until its next pause or its end, without making the request wait."""
         self.errors.pop(thread_id, None)
-        self.tasks[thread_id] = asyncio.create_task(self.drive(thread_id, graph_input))
+        self.tasks[thread_id] = asyncio.create_task(self.run_until_pause(thread_id, graph_input))
 
-    async def drive(self, thread_id: str, graph_input: dict | Command) -> None:
+    async def run_until_pause(self, thread_id: str, graph_input: dict | Command) -> None:
         await self.forget_old_runs()
         steps = self.steps_done.setdefault(thread_id, [])
         paused = False

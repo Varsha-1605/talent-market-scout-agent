@@ -18,7 +18,7 @@ from talent_scout.plan_edits import apply_plan_edits
 from talent_scout.settings import USE_CACHE
 from talent_scout.storage import get_preferences, open_storage, save_preferences
 from talent_scout.web.rate_limit import RunLimiter
-from talent_scout.web.runs import RunError, RunManager
+from talent_scout.web.runs import BackgroundRuns, RunError
 
 STATIC_FOLDER = Path(__file__).parent / "static"
 
@@ -62,7 +62,7 @@ def create_app(storage=open_storage, make_graph=build_graph, make_limiter=RunLim
         async with storage() as (checkpointer, store, mode):
             app.state.store = store
             app.state.mode = mode
-            app.state.runs = RunManager(make_graph(checkpointer, store))
+            app.state.runs = BackgroundRuns(make_graph(checkpointer, store))
             app.state.limiter = make_limiter(store)
             try:
                 yield

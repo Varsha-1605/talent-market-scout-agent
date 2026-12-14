@@ -7,12 +7,12 @@ import httpx
 import pytest
 
 from talent_scout import exchange_rates, nodes
+from talent_scout.brief_rules import (
+    choose_salary_band,
+)
 from talent_scout.exchange_rates import FIXED_RATES_PER_USD, get_rate
 from talent_scout.market_stats import compute_recency, compute_salary_stats, convert_histogram, top_employers
 from talent_scout.salary import normalise_salary
-from talent_scout.scoring import (
-    choose_salary_band,
-)
 
 
 def test_salary_stats_match_statistics_quantiles():

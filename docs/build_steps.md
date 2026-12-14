@@ -4,7 +4,7 @@
 
 ---
 
-## Fixed thresholds (copied as named constants into `talent_scout/scoring.py`)
+## Fixed thresholds (copied as named constants into `talent_scout/brief_rules.py`)
 
 ### Confidence tags (on every insight)
 
@@ -276,7 +276,7 @@ Added while building: `parse_pay_quote()` skips numbers followed by "years" or "
 ## Step 8: Confidence, outlook and the brief
 
 **Task:**
-- **`scoring.py`:** the constants above, `confidence_for(posting_count)`, the consistency caps (`cap_pay_confidence()`, `cap_skill_confidence()`) and `decide_outlook(signals)`.
+- **`brief_rules.py`:** the constants above, `confidence_for(posting_count)`, the consistency caps (`cap_pay_confidence()`, `cap_skill_confidence()`) and `decide_outlook(signals)`.
 - **`BriefDraft.summary`:** the model writes exactly 2 sentences, on demand and pay only (a Pydantic validator counts sentences; a failure triggers the built-in retry). When a seniority was requested, Python appends its templated seniority sentence, so the brief's summary has 2–3 sentences.
 - **Seniority is written by Python only** (`seniority_sentence()`), never by the model: requested → "Only 13 of the 212 postings that state a level (6%) are mid-level, the level you asked for."; not requested → "Of the 24 postings that state a level, 21 (88%) are senior." (with 15 or more stated). When most stated levels differ from the requested one, the salary band gets a caveat.
 - **Structured recommendations** (`Recommendations` in `models.py`, built in Python): job title (the title variant most postings use, with the count and a note that the plan fetched more pages for the main title), salary band ("Recommended" at Medium/High, "Indicative" at Low), and 3–5 skills to lead the job description with (directional only when fewer than 15 postings name a skill). Then at most 2 action points for the job ad, written by the model, each tied to a fact; a recommendation never rests on fewer than 15 postings.

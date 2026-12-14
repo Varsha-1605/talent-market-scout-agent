@@ -4,7 +4,7 @@ import pytest
 from conftest import brief_state, pay_stats
 
 from talent_scout import brief_nodes
-from talent_scout.scoring import (
+from talent_scout.brief_rules import (
     cap_pay_confidence,
     cap_skill_confidence,
     choose_salary_band,

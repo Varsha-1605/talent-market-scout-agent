@@ -463,7 +463,7 @@ async def compute_market_stats(state: dict) -> dict:
     else:
         currency, currency_source = default_currency(country), "country default"
     local_currency = LOCAL_CURRENCY[country]
-    rate_info = await get_rate(local_currency, currency)
+    exchange_rate = await get_rate(local_currency, currency)
 
     plan = state["search_plan"]
     main_title = plan["title_variants"][0]
@@ -478,7 +478,7 @@ async def compute_market_stats(state: dict) -> dict:
         "currency": currency,
         "period": "annual",
         "local_currency": local_currency,
-        "exchange_rate": rate_info,
+        "exchange_rate": exchange_rate,
         "fetched_postings": {
             "count": len(postings),
             "area": state.get("data_area"),
@@ -488,15 +488,15 @@ async def compute_market_stats(state: dict) -> dict:
         },
         "adzuna_market": {
             "market_size": state.get("market_size"),
-            "salary_histogram": convert_histogram(histogram, rate_info["rate"]),
+            "salary_histogram": convert_histogram(histogram, exchange_rate["rate"]),
         },
     }
 
     notes = [f"Currency: {currency} ({currency_source}), annual pay."]
-    if rate_info["source"] != "same currency":
+    if exchange_rate["source"] != "same currency":
         notes.append(
-            f"Exchange rate: 1 {local_currency} = {rate_info['rate']:.6g} {currency} "
-            f"({rate_info['source']}, {rate_info['date']})."
+            f"Exchange rate: 1 {local_currency} = {exchange_rate['rate']:.6g} {currency} "
+            f"({exchange_rate['source']}, {exchange_rate['date']})."
         )
     if histogram:
         notes.append(

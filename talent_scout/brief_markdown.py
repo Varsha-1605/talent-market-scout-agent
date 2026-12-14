@@ -4,15 +4,15 @@ brief.md is for the client: the technical run log stays in brief.json (run_notes
 """
 
 from talent_scout.brief_facts import advertised_pay_sentence, format_count, format_money, format_percent
+from talent_scout.brief_rules import MIN_PAY_POSTINGS_FOR_SPREAD
 from talent_scout.market_stats import MAX_EMPLOYERS_LISTED
-from talent_scout.scoring import MIN_PAY_POSTINGS_FOR_SPREAD
 from talent_scout.skills import MAX_SKILLS_LISTED
 from talent_scout.wording import count_of, singular_basis
 
 SOURCE_LABELS = {"fetched_postings": "postings we analysed", "adzuna_market": "Adzuna market-wide data"}
 
 
-def tag(entry: dict, with_source: bool = True) -> str:
+def confidence_line(entry: dict, with_source: bool = True) -> str:
     """The italic line under an insight or action point: confidence, count with its basis, source."""
     basis = singular_basis(entry["basis"]) if entry["postings"] == 1 else entry["basis"]
     text = f"*Confidence: {entry['confidence']} · {format_count(entry['postings'])} {basis}"
@@ -89,7 +89,7 @@ def recommendations_markdown(recommendations: dict) -> list[str]:
     if recommendations["action_points"]:
         lines += ["", "### For your job ad", ""]
         for point in recommendations["action_points"]:
-            lines.append(f"- {point['text']}  \n  {tag(point, with_source=False)}")
+            lines.append(f"- {point['text']}  \n  {confidence_line(point, with_source=False)}")
     return lines
 
 
@@ -132,7 +132,7 @@ def write_brief_markdown(brief: dict) -> str:
     lines += recommendations_markdown(brief["recommendations"])
 
     lines += ["", "## Key insights", ""]
-    lines += [f"- {insight['text']}  \n  {tag(insight)}" for insight in brief["insights"]]
+    lines += [f"- {insight['text']}  \n  {confidence_line(insight)}" for insight in brief["insights"]]
 
     lines += [
         "",

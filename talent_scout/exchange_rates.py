@@ -61,7 +61,7 @@ async def get_rate(from_currency: str, to_currency: str) -> dict:
             response = await client.get(FRANKFURTER_URL, params={"from": from_currency, "to": to_currency})
             response.raise_for_status()
             data = response.json()
-        rate_info = {
+        exchange_rate = {
             "from": from_currency,
             "to": to_currency,
             "rate": data["rates"][to_currency],
@@ -72,5 +72,5 @@ async def get_rate(from_currency: str, to_currency: str) -> dict:
         return fixed_rate(from_currency, to_currency)
 
     RATES_CACHE_DIR.mkdir(parents=True, exist_ok=True)
-    cache_file.write_text(json.dumps({"saved_at": time.time(), "rate_info": rate_info}), encoding="utf-8")
-    return rate_info
+    cache_file.write_text(json.dumps({"saved_at": time.time(), "rate_info": exchange_rate}), encoding="utf-8")
+    return exchange_rate
