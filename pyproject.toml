@@ -18,8 +18,11 @@ dependencies = [
 
 [dependency-groups]
 dev = [
+    "bandit>=1.9.4",
+    "mypy>=2.4.1",
     "pytest>=9.2.0",
     "pytest-asyncio>=1.5.0",
+    "ruff>=0.17.7",
 ]
 
 [tool.pytest.ini_options]
@@ -27,3 +30,17 @@ testpaths = ["tests"]
 pythonpath = ["."]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
+
+[tool.ruff]
+line-length = 120
+target-version = "py313"
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "N", "UP", "B", "SIM", "C4", "PIE", "RUF", "ISC", "FURB", "BLE"]
+# The "ambiguous character" rules flag the ₹, – and × the briefs print on purpose.
+# zip(strict=...) (B905) would change what happens when the two lists differ in length.
+ignore = ["RUF001", "RUF002", "RUF003", "B905"]
+
+[tool.mypy]
+python_version = "3.13"
+files = ["talent_scout", "tests", "run_agent.py", "run_server.py"]
