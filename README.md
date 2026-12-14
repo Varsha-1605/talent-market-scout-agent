@@ -20,8 +20,9 @@ This agent is built for that CSM. Give it a role and a location. It asks for wha
 
 | | |
 |---|---|
-| Live app | _pending_ |
-| Demo video | _pending_ |
+| Live app | <http://16.4.130.82> |
+| Demo walkthrough (2–3 minutes) | [Watch on Google Drive](https://drive.google.com/file/d/1JZhkkF0jZac-s7OVA3VLl9WYHw7ahdrH/view?usp=drive_link) |
+| Live agent demo | [Watch on Google Drive](https://drive.google.com/file/d/1RzlL1vJv2C_qHWFKqBCL8mdyoUIr2Is3/view?usp=drive_link) |
 | Write-up | [WRITEUP.md](WRITEUP.md) |
 
 ## Features
@@ -154,7 +155,7 @@ Open <http://127.0.0.1:8000>.
 | Must have | Jobs API as a LangChain `@tool` bound to the model | ✓ |
 | Must have | Structured output through Pydantic models | ✓ |
 | Good to have | Web page that handles the pause | ✓ |
-| Good to have | Deployed app with a link | pending |
+| Good to have | Deployed app with a link | ✓ |
 | Good to have | Second pause to approve or edit the plan | ✓ |
 | Good to have | Parallel batch analysis with `Send` | ✓ |
 | Good to have | Retries and a fallback model for bad output | ✓ |
