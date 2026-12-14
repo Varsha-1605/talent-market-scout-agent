@@ -1,0 +1,521 @@
+{
+  "role": "Data Analyst",
+  "requested_location": "Bangalore",
+  "data_area": "Bangalore",
+  "data_area_note": null,
+  "few_postings_note": null,
+  "generated_at": "2026-12-14 04:56 UTC",
+  "currency": "INR",
+  "currency_source": "country default",
+  "summary": "In Bangalore, there are 194 open Data Analyst jobs listed on Adzuna, indicating medium demand. Only 6 out of 95 postings disclose pay, making salary insights limited.",
+  "outlook": {
+    "label": "Competitive",
+    "confidence": "Medium",
+    "postings": 95,
+    "confidence_note": "Missing signal: pay spread, so confidence is at most Medium.",
+    "reason": "Competitive: 194 open jobs is medium demand, and the pay spread is unknown with only 6 disclosed salaries.",
+    "signals": [
+      {
+        "name": "Demand (open jobs on Adzuna, last 30 days)",
+        "value": "194 jobs",
+        "level": "medium",
+        "thresholds": "high at 1,000 or more; low below 150",
+        "source": "adzuna_market"
+      },
+      {
+        "name": "Pay spread (middle 50% ÷ median)",
+        "value": "unknown: only 6 disclosed salaries",
+        "level": "unknown",
+        "thresholds": "wide at 50% or more; narrow below 25%; needs 15 disclosed salaries",
+        "source": "fetched_postings"
+      }
+    ],
+    "rule": "Hard to fill = high demand and a wide pay spread; Favourable = low demand and a pay spread that is not wide; Competitive = everything else."
+  },
+  "recommendations": {
+    "job_title": {
+      "available": true,
+      "title": "Data Analyst",
+      "postings": 58,
+      "out_of": 95,
+      "confidence": "High",
+      "note": "This count partly reflects the search plan: more pages were fetched for the main title, Data Analyst."
+    },
+    "salary_band": {
+      "status": "indicative",
+      "display": "₹14.6 lakh – ₹18.2 lakh a year (middle 50%; median ₹15.5 lakh), from 6 disclosed salaries (each employer's repeats counted once).",
+      "low": 1462500.0,
+      "median": 1550000.0,
+      "high": 1825000.0,
+      "advertised_ranges": [],
+      "currency": "INR",
+      "disclosed": 6,
+      "confidence": "Low",
+      "note": "Salary band tagged Low: only 6 disclosed salaries (fewer than 15).",
+      "caveat": null
+    },
+    "lead_skills": {
+      "available": false,
+      "skills": [
+        {
+          "skill": "SQL",
+          "postings": 7
+        },
+        {
+          "skill": "Python",
+          "postings": 4
+        },
+        {
+          "skill": "Azure",
+          "postings": 2
+        },
+        {
+          "skill": "PySpark",
+          "postings": 2
+        },
+        {
+          "skill": "Power BI",
+          "postings": 2
+        }
+      ],
+      "postings_naming_skills": 12,
+      "out_of": 95,
+      "confidence": "Low",
+      "note": "Directional only: 12 of 95 postings name a concrete skill, fewer than the 15 needed for a recommendation."
+    },
+    "action_points": [
+      {
+        "text": "Show pay in the ad: only 6% of competing postings do.",
+        "confidence": "High",
+        "postings": 95,
+        "basis": "postings",
+        "fact_ids": [
+          4
+        ]
+      }
+    ]
+  },
+  "insights": [
+    {
+      "text": "Across the market, there are 194 open Data Analyst positions in Bangalore, suggesting a competitive environment for hiring.",
+      "confidence": "High",
+      "postings": 194,
+      "basis": "open jobs on Adzuna",
+      "sources": [
+        "adzuna_market"
+      ],
+      "fact_ids": [
+        1
+      ]
+    },
+    {
+      "text": "Adzuna's salary data, which includes its own estimates, shows that the largest group of Data Analyst jobs falls within the ₹10 lakh to ₹20 lakh bracket.",
+      "confidence": "High",
+      "postings": 150,
+      "basis": "jobs in Adzuna's salary histogram",
+      "sources": [
+        "adzuna_market"
+      ],
+      "fact_ids": [
+        10
+      ]
+    },
+    {
+      "text": "Within the searched 30-day window, 31% of the analysed postings (29) were posted in the last 7 days; the median posting is 11 days old.",
+      "confidence": "High",
+      "postings": 95,
+      "basis": "postings",
+      "sources": [
+        "fetched_postings"
+      ],
+      "fact_ids": [
+        2
+      ]
+    },
+    {
+      "text": "Of the 37 postings that state a level, 34 (92%) are senior.",
+      "confidence": "Medium",
+      "postings": 37,
+      "basis": "postings that state a level",
+      "sources": [
+        "fetched_postings"
+      ],
+      "fact_ids": []
+    }
+  ],
+  "fetched_postings": {
+    "count": 95,
+    "area": "Bangalore",
+    "pay": {
+      "postings": 95,
+      "disclosed": 6,
+      "disclosed_postings": 6,
+      "duplicates_collapsed": 0,
+      "disclosed_from_text": 1,
+      "disclosure_share": 0.06315789473684211,
+      "median": 1550000.0,
+      "p25": 1462500.0,
+      "p75": 1825000.0,
+      "pay_spread": 0.23387096774193547,
+      "advertised_ranges": [],
+      "hourly_converted": 0,
+      "monthly_converted": 0,
+      "excluded_predicted": 0,
+      "excluded_missing": 89,
+      "excluded_implausible": 0
+    },
+    "recency": {
+      "postings_with_date": 95,
+      "posted_last_7_days": 29,
+      "share_last_7_days": 0.30526315789473685,
+      "posted_last_30_days": 95,
+      "share_last_30_days": 1.0,
+      "median_age_days": 10.67548805138889,
+      "note": null
+    },
+    "top_employers": [
+      {
+        "company": "ABB",
+        "postings": 4
+      },
+      {
+        "company": "JPMorganChase",
+        "postings": 4
+      },
+      {
+        "company": "Eurofins GSC IT DC",
+        "postings": 4
+      },
+      {
+        "company": "Goldman Sachs",
+        "postings": 3
+      },
+      {
+        "company": "Finastra Technology",
+        "postings": 3
+      },
+      {
+        "company": "Target",
+        "postings": 2
+      },
+      {
+        "company": "Magna International, Inc",
+        "postings": 2
+      },
+      {
+        "company": "Cisco",
+        "postings": 2
+      },
+      {
+        "company": "Labcorp",
+        "postings": 2
+      },
+      {
+        "company": "Smiths Detection",
+        "postings": 2
+      }
+    ],
+    "skills": [
+      {
+        "skill": "SQL",
+        "postings": 7,
+        "share": 0.07368421052631578
+      },
+      {
+        "skill": "Python",
+        "postings": 4,
+        "share": 0.042105263157894736
+      },
+      {
+        "skill": "Azure",
+        "postings": 2,
+        "share": 0.021052631578947368
+      },
+      {
+        "skill": "PySpark",
+        "postings": 2,
+        "share": 0.021052631578947368
+      },
+      {
+        "skill": "Power BI",
+        "postings": 2,
+        "share": 0.021052631578947368
+      },
+      {
+        "skill": "Adobe Customer Journey Analytics",
+        "postings": 1,
+        "share": 0.010526315789473684
+      },
+      {
+        "skill": "SAS",
+        "postings": 1,
+        "share": 0.010526315789473684
+      },
+      {
+        "skill": "PL/SQL",
+        "postings": 1,
+        "share": 0.010526315789473684
+      },
+      {
+        "skill": "GIS",
+        "postings": 1,
+        "share": 0.010526315789473684
+      },
+      {
+        "skill": "AWS",
+        "postings": 1,
+        "share": 0.010526315789473684
+      },
+      {
+        "skill": "Salesforce",
+        "postings": 1,
+        "share": 0.010526315789473684
+      },
+      {
+        "skill": "Power Query",
+        "postings": 1,
+        "share": 0.010526315789473684
+      },
+      {
+        "skill": "DAX",
+        "postings": 1,
+        "share": 0.010526315789473684
+      },
+      {
+        "skill": "Databricks",
+        "postings": 1,
+        "share": 0.010526315789473684
+      },
+      {
+        "skill": "SAP",
+        "postings": 1,
+        "share": 0.010526315789473684
+      }
+    ],
+    "work_mode": {
+      "unknown": {
+        "postings": 91,
+        "share": 0.9578947368421052
+      },
+      "on-site": {
+        "postings": 4,
+        "share": 0.042105263157894736
+      }
+    },
+    "seniority": {
+      "unknown": {
+        "postings": 58,
+        "share": 0.6105263157894737
+      },
+      "senior": {
+        "postings": 34,
+        "share": 0.35789473684210527
+      },
+      "mid": {
+        "postings": 3,
+        "share": 0.031578947368421054
+      }
+    }
+  },
+  "market_wide": {
+    "market_size": 194,
+    "salary_histogram": {
+      "buckets": [
+        {
+          "from": 0.0,
+          "jobs": 53,
+          "label": "up to ₹10 lakh"
+        },
+        {
+          "from": 1000000.0,
+          "jobs": 66,
+          "label": "₹10 lakh to ₹20 lakh"
+        },
+        {
+          "from": 2000000.0,
+          "jobs": 21,
+          "label": "₹20 lakh to ₹30 lakh"
+        },
+        {
+          "from": 3000000.0,
+          "jobs": 7,
+          "label": "₹30 lakh to ₹40 lakh"
+        },
+        {
+          "from": 4000000.0,
+          "jobs": 2,
+          "label": "₹40 lakh to ₹50 lakh"
+        },
+        {
+          "from": 5000000.0,
+          "jobs": 1,
+          "label": "₹50 lakh to ₹60 lakh"
+        },
+        {
+          "from": 6000000.0,
+          "jobs": 0,
+          "label": "₹60 lakh and above"
+        }
+      ],
+      "total_jobs": 150,
+      "note": "Adzuna's salary histogram can't be filtered by date and counts its own set of jobs, so its total differs from the open-job count."
+    },
+    "window_days": 30
+  },
+  "exchange_rate": {
+    "from": "INR",
+    "to": "INR",
+    "rate": 1.0,
+    "source": "same currency",
+    "date": null
+  },
+  "data_limits": [
+    "Adzuna gives only the first 500 characters or so of each ad, so skills, work mode and seniority are under-counted: 12 of 95 postings name a concrete skill, 4 state a work mode and 37 state a seniority level.",
+    "Too few postings state a work mode to report work-mode shares.",
+    "Adzuna counts job postings (demand), not available candidates (supply)."
+  ],
+  "method": {
+    "questions_and_answers": [],
+    "assumptions": [],
+    "plan_edits": [],
+    "plan_edits_raw": [],
+    "titles_searched": [
+      "Data Analyst",
+      "Analytics Analyst",
+      "Reporting Analyst",
+      "BI Analyst"
+    ],
+    "days": 30,
+    "area_covered": "Bangalore",
+    "broadening_attempts": 0,
+    "postings_analysed": 95,
+    "repeated_ads_collapsed": 9,
+    "pay_sources": {
+      "adzuna_salary_fields": 5,
+      "ad_text": 1,
+      "adzuna_estimates_left_out": 0,
+      "duplicates_collapsed": 0
+    },
+    "cache_used": false,
+    "processing_time_seconds": 23
+  },
+  "facts": [
+    {
+      "id": 1,
+      "topic": "demand",
+      "statement": "Adzuna lists 194 open jobs matching 'Data Analyst' in Bangalore, posted in the last 30 days (market-wide count).",
+      "postings": 194,
+      "basis": "open jobs on Adzuna",
+      "confidence": "High",
+      "source": "adzuna_market"
+    },
+    {
+      "id": 2,
+      "topic": "recency",
+      "statement": "Within the searched 30-day window, 31% of the analysed postings (29) were posted in the last 7 days; the median posting is 11 days old.",
+      "postings": 95,
+      "basis": "postings",
+      "confidence": "High",
+      "source": "fetched_postings"
+    },
+    {
+      "id": 3,
+      "topic": "pay",
+      "statement": "Disclosed annual pay: median ₹15.5 lakh; the middle 50% earn ₹14.6 lakh to ₹18.2 lakh (6 salaries, each employer's repeats counted once).",
+      "postings": 6,
+      "basis": "salaries (each employer's repeats counted once)",
+      "confidence": "Low",
+      "source": "fetched_postings"
+    },
+    {
+      "id": 4,
+      "topic": "pay_disclosure",
+      "statement": "6 of 95 competing postings (6%) show pay.",
+      "postings": 95,
+      "basis": "postings",
+      "confidence": "High",
+      "source": "fetched_postings"
+    },
+    {
+      "id": 5,
+      "topic": "skills",
+      "statement": "SQL is asked for in 7 of 95 postings (7%).",
+      "postings": 7,
+      "basis": "postings asking for SQL",
+      "confidence": "Low",
+      "source": "fetched_postings"
+    },
+    {
+      "id": 6,
+      "topic": "skills",
+      "statement": "Python is asked for in 4 of 95 postings (4%).",
+      "postings": 4,
+      "basis": "postings asking for Python",
+      "confidence": "Low",
+      "source": "fetched_postings"
+    },
+    {
+      "id": 7,
+      "topic": "skills",
+      "statement": "Azure is asked for in 2 of 95 postings (2%).",
+      "postings": 2,
+      "basis": "postings asking for Azure",
+      "confidence": "Low",
+      "source": "fetched_postings"
+    },
+    {
+      "id": 8,
+      "topic": "skills",
+      "statement": "PySpark is asked for in 2 of 95 postings (2%).",
+      "postings": 2,
+      "basis": "postings asking for PySpark",
+      "confidence": "Low",
+      "source": "fetched_postings"
+    },
+    {
+      "id": 9,
+      "topic": "skills",
+      "statement": "Power BI is asked for in 2 of 95 postings (2%).",
+      "postings": 2,
+      "basis": "postings asking for Power BI",
+      "confidence": "Low",
+      "source": "fetched_postings"
+    },
+    {
+      "id": 10,
+      "topic": "market_pay",
+      "statement": "Adzuna's salary histogram covers 150 jobs (not limited to the searched dates), including Adzuna's own estimates; the largest group (66 jobs) is in the ₹10 lakh to ₹20 lakh bracket. Context only, not the recommended band.",
+      "postings": 150,
+      "basis": "jobs in Adzuna's salary histogram",
+      "confidence": "High",
+      "source": "adzuna_market"
+    }
+  ],
+  "run_notes": [
+    "Plan edits: none.",
+    "Adzuna: 10 calls, 0 responses from the cache (cache off), 0 retries.",
+    "Broadening attempts: 0.",
+    "Request check: clear. Both the role and the location are specific enough to search for.",
+    "Plan approved without edits.",
+    "Model called search_jobs({\"what\": \"Data Analyst\", \"where\": \"Bangalore\", \"country\": \"in\", \"max_days_old\": 30, \"pages\": 10})",
+    "Model called search_jobs({\"what\": \"Analytics Analyst\", \"where\": \"Bangalore\", \"country\": \"in\", \"max_days_old\": 30, \"pages\": 6})",
+    "Model called search_jobs({\"what\": \"Reporting Analyst\", \"where\": \"Bangalore\", \"country\": \"in\", \"max_days_old\": 30, \"pages\": 4})",
+    "Model called search_jobs({\"what\": \"BI Analyst\", \"where\": \"Bangalore\", \"country\": \"in\", \"max_days_old\": 30, \"pages\": 4})",
+    "Fetched 382 postings (Adzuna calls: 9, from cache: 0, retries: 0); 325 distinct ads; 104 match the planned titles. Postings kept so far: 95.",
+    "Collapsed 9 repeated ads so far (same employer and title, with the same text or location).",
+    "Adzuna lists 194 jobs matching 'Data Analyst' in Bangalore (market-wide count, separate from the postings we fetched).",
+    "Currency: INR (country default), annual pay.",
+    "Fetched Adzuna's market-wide salary histogram for 'Data Analyst' in Bangalore (context only).",
+    "Skill names: 16 distinct names; 1 merged as variants or synonyms: Microsoft Azure → Azure.",
+    "Analysed 95 of 95 postings in 2 parallel batches.",
+    "Pay: 6 of 95 postings disclose usable pay (1 of them from pay written in the posting text); 0 hourly and 0 monthly figures converted to annual; left out: 0 Adzuna estimates, 89 with no salary, 0 implausible.",
+    "Pay written in posting text: 1 quote(s) accepted (found word for word in the posting), 0 rejected (not found in the posting, or unreadable).",
+    "Outlook: Competitive, Medium confidence (demand medium, pay spread unknown).",
+    "Dropped an insight that repeats an action point's fact: In the postings we analysed, only 6% disclose salary information, which may make it challenging for candidates to assess the competitiveness of offers.",
+    "Number check passed: every number in the brief comes from the facts.",
+    "Salary band tagged Low: only 6 disclosed salaries (fewer than 15).",
+    "Processing time: 23 seconds (waiting at the pauses is not counted)."
+  ],
+  "run_time_seconds": 24.4,
+  "processing_time_seconds": 22.7
+}
