@@ -310,7 +310,7 @@ async def fetch_postings(state: dict) -> dict:
         errors.extend(report["errors"])
         new_postings.extend(report["postings"])
         if report["count"] is not None:
-            counts_by_title[report["what"]] = report["count"]
+            counts_by_title[report["what"].strip().casefold()] = report["count"]
     errors = list(dict.fromkeys(errors))  # the same error from several calls is listed once
 
     # Off-title ads are dropped first, so one of them can't stand in for a relevant ad with the same text.
@@ -320,7 +320,8 @@ async def fetch_postings(state: dict) -> dict:
     all_relevant = dedupe_postings(state.get("postings", []) + relevant_new, repeated_ids)
     all_postings = keep_most_recent(all_relevant, plan["target_postings"])
 
-    market_size = counts_by_title.get(main_title, max(counts_by_title.values(), default=state.get("market_size")))
+    # The brief names the main title beside this number, so another title's count never stands in for it.
+    market_size = counts_by_title.get(main_title.strip().casefold())
     notes.append(
         f"Fetched {count_of(len(new_postings), 'posting')} (Adzuna calls: {calls}, from cache: {cache_hits}, retries: {retries}); "
         f"{count_of(len(distinct_new), 'distinct ad')}; {len(relevant_new)} {verb(len(relevant_new), 'matches', 'match')} the planned titles. "
@@ -338,11 +339,13 @@ async def fetch_postings(state: dict) -> dict:
         )
     if cache_hits:
         notes.append(f"Used the 24-hour cache for {count_of(cache_hits, 'Adzuna request')}.")
-    if counts_by_title:
+    if market_size is not None:
         notes.append(
             f"Adzuna lists {count_of(market_size, 'job')} matching '{main_title}' in {plan['location'] or 'the whole country'} "
             "(market-wide count, separate from the postings we fetched)."
         )
+    else:
+        notes.append(f"Adzuna gave no market-wide count for '{main_title}', so demand is unknown.")
     notes.extend(f"Adzuna error: {error}" for error in errors)
     update = {
         "postings": all_postings,

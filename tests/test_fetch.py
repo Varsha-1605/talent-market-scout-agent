@@ -155,3 +155,19 @@ async def test_broadening_keeps_country_target_and_first_location(monkeypatch):
     update = await nodes.broaden_search({"search_plan": PLAN, "postings": []})
     assert update["search_plan"] == PLAN | {"max_days_old": 90}
     assert update["broaden_attempts"] == 1
+
+
+async def test_another_titles_count_is_not_shown_for_the_main_title(monkeypatch):
+    reports = {
+        "Data Analyst": {"errors": ["HTTP 500"]},
+        "BI Analyst": {"count": 12, "postings": [found("BI Analyst", 1)]},
+    }
+    calls = [search_call("Data Analyst"), search_call("BI Analyst")]
+    update, _ = await fetch_with(monkeypatch, calls, reports, {"market_size": 70})
+    assert update["market_size"] is None
+    assert any("no market-wide count for 'Data Analyst'" in note for note in update["notes"])
+
+
+async def test_the_main_titles_count_is_found_however_the_model_wrote_it(monkeypatch):
+    update, _ = await fetch_with(monkeypatch, [search_call("data analyst")], {"data analyst": {"count": 70}})
+    assert update["market_size"] == 70
