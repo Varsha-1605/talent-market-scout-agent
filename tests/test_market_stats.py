@@ -141,5 +141,29 @@ async def test_rate_falls_back_to_fixed_table_when_frankfurter_fails(monkeypatch
     assert rate["rate"] == pytest.approx(1 / FIXED_RATES_PER_USD["INR"])
 
 
+@pytest.mark.parametrize(
+    "damaged",
+    [
+        b"<html>Service unavailable</html>",
+        b"",
+        b"\xff\xfe\x00",
+        b"[1, 2]",
+        b'{"saved_at": "yesterday", "rate_info": {}}',
+        b'{"saved_at": 9999999999}',
+        b'{"saved_at": 9999999999, "rate_info": {}}',
+        b'{"saved_at": 9999999999, "rate_info": "1.5"}',
+        b'{"saved_at": 9999999999, "rate_info": {"from": "INR", "to": "USD", "rate": "x", "source": "s", "date": "d"}}',
+    ],
+)
+async def test_a_damaged_rate_cache_file_is_fetched_again(monkeypatch, tmp_path, damaged):
+    monkeypatch.setattr(exchange_rates, "RATES_CACHE_DIR", tmp_path)
+    (tmp_path / "INR_USD.json").write_bytes(damaged)
+    reply = {"rates": {"USD": 0.0125}, "date": "2026-12-11"}
+    transport = httpx.MockTransport(lambda request: httpx.Response(200, json=reply))
+    monkeypatch.setattr(exchange_rates.httpx, "AsyncClient", lambda **kwargs: REAL_ASYNC_CLIENT(transport=transport))
+    assert (await get_rate("INR", "USD"))["rate"] == 0.0125
+    assert (await get_rate("INR", "USD"))["rate"] == 0.0125  # and the file was replaced with a good one
+
+
 async def test_same_currency_needs_no_rate():
     assert (await get_rate("USD", "USD"))["rate"] == 1.0

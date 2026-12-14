@@ -42,6 +42,19 @@ def fixed_rate(from_currency: str, to_currency: str) -> dict:
     }
 
 
+def read_cached_rate(cache_file: Path) -> dict | None:
+    """The saved rate if it is younger than 24 hours, else None (also when the file is missing or damaged)."""
+    try:
+        saved = json.loads(cache_file.read_text(encoding="utf-8"))
+        if time.time() - saved["saved_at"] >= RATES_CACHE_MAX_AGE_SECONDS:
+            return None
+        rate = saved["rate_info"]
+        complete = {"from", "to", "rate", "source", "date"} <= set(rate) and rate["rate"] > 0
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    return rate if complete else None
+
+
 async def get_rate(from_currency: str, to_currency: str) -> dict:
     """How many `to_currency` units one `from_currency` unit buys, with its source and date.
 
@@ -51,10 +64,9 @@ async def get_rate(from_currency: str, to_currency: str) -> dict:
         return {"from": from_currency, "to": to_currency, "rate": 1.0, "source": "same currency", "date": None}
 
     cache_file = RATES_CACHE_DIR / f"{from_currency}_{to_currency}.json"
-    if cache_file.exists():
-        saved = json.loads(cache_file.read_text(encoding="utf-8"))
-        if time.time() - saved["saved_at"] < RATES_CACHE_MAX_AGE_SECONDS:
-            return saved["rate_info"]
+    cached = read_cached_rate(cache_file)
+    if cached:
+        return cached
 
     try:
         async with httpx.AsyncClient(timeout=10, follow_redirects=True) as client:
@@ -68,7 +80,7 @@ async def get_rate(from_currency: str, to_currency: str) -> dict:
             "source": "Frankfurter API (European Central Bank reference rate)",
             "date": data["date"],
         }
-    except (httpx.HTTPError, KeyError, ValueError):
+    except (httpx.HTTPError, KeyError, TypeError, ValueError):
         return fixed_rate(from_currency, to_currency)
 
     RATES_CACHE_DIR.mkdir(parents=True, exist_ok=True)

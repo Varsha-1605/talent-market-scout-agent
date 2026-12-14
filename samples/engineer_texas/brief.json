@@ -4,20 +4,20 @@
   "data_area": "Texas",
   "data_area_note": null,
   "few_postings_note": null,
-  "generated_at": "2026-12-14 04:57 UTC",
+  "generated_at": "2026-12-14 06:41 UTC",
   "currency": "USD",
   "currency_source": "country default",
-  "summary": "In Texas, there are 4,038 open jobs for Software Engineers, indicating high demand in the area. Of the 500 postings analysed, 23% disclose pay, with a median salary of $135,000 and a pay spread of 41%. Only 20 of the 234 postings that state a level (9%) are mid-level, the level you asked for.",
+  "summary": "In Texas, there are 4,034 open jobs for Software Engineers, indicating high demand. Of 500 postings, 117 (23%) disclose pay, with a median salary of $135,000 and a pay spread of 41%. Only 18 of the 232 postings that state a level (8%) are mid-level, the level you asked for.",
   "outlook": {
     "label": "Competitive",
     "confidence": "High",
     "postings": 500,
     "confidence_note": null,
-    "reason": "4,038 open jobs is high demand, but the pay spread of 41% is below the 50% that counts as wide.",
+    "reason": "4,034 open jobs is high demand, but the pay spread of 41% is below the 50% that counts as wide.",
     "signals": [
       {
         "name": "Demand (open jobs on Adzuna, last 30 days)",
-        "value": "4,038 jobs",
+        "value": "4,034 jobs",
         "level": "high",
         "thresholds": "high at 1,000 or more; low below 150",
         "source": "adzuna_market"
@@ -52,14 +52,14 @@
       "disclosed": 102,
       "confidence": "High",
       "note": null,
-      "caveat": "Most postings that state a level are senior-level (82% of 234), so this band likely sits above mid-level pay."
+      "caveat": "Most postings that state a level are senior-level (83% of 232), so this band likely sits above mid-level pay."
     },
     "lead_skills": {
       "available": true,
       "skills": [
         {
           "skill": "Java",
-          "postings": 39
+          "postings": 38
         },
         {
           "skill": "C++",
@@ -67,18 +67,18 @@
         },
         {
           "skill": ".NET",
-          "postings": 22
+          "postings": 21
         },
         {
           "skill": "C#",
-          "postings": 19
+          "postings": 18
         },
         {
           "skill": "Python",
-          "postings": 17
+          "postings": 16
         }
       ],
-      "postings_naming_skills": 156,
+      "postings_naming_skills": 150,
       "out_of": 500,
       "confidence": "Medium",
       "note": null
@@ -97,9 +97,9 @@
   },
   "insights": [
     {
-      "text": "Across the market, there are 4,038 open Software Engineer positions in Texas, highlighting a strong demand for this role.",
+      "text": "There is high demand for Software Engineers in Texas, with 4,034 open positions listed across the market.",
       "confidence": "High",
-      "postings": 4038,
+      "postings": 4034,
       "basis": "open jobs on Adzuna",
       "sources": [
         "adzuna_market"
@@ -109,7 +109,7 @@
       ]
     },
     {
-      "text": "In the postings we analysed, the median salary for Software Engineers is $135,000, with the middle 50% earning between $114,000 and $169,000.",
+      "text": "In the postings we analysed, the median salary for Software Engineers is $135,000, with a middle 50% earning between $114,000 and $169,000.",
       "confidence": "High",
       "postings": 102,
       "basis": "salaries (each employer's repeats counted once)",
@@ -123,7 +123,7 @@
     {
       "text": "Adzuna's salary data, which includes its own estimates, shows the largest group of salaries for Software Engineers is in the $140,000 and above bracket.",
       "confidence": "High",
-      "postings": 2064,
+      "postings": 2067,
       "basis": "jobs in Adzuna's salary histogram",
       "sources": [
         "adzuna_market"
@@ -133,9 +133,9 @@
       ]
     },
     {
-      "text": "In the postings we analysed, 50% of roles specify on-site work, 33% hybrid, and 17% remote, indicating a preference for on-site work modes.",
+      "text": "In the postings we analysed, 50% of roles are on-site, 32% are hybrid, and 18% are remote, indicating a preference for on-site work modes.",
       "confidence": "High",
-      "postings": 107,
+      "postings": 111,
       "basis": "postings that state a work mode",
       "sources": [
         "fetched_postings"
@@ -145,21 +145,9 @@
       ]
     },
     {
-      "text": "Java is the most requested skill in the postings we analysed, appearing in 8% of them, which suggests it is a key skill for Software Engineers in Texas.",
-      "confidence": "Medium",
-      "postings": 39,
-      "basis": "postings asking for Java",
-      "sources": [
-        "fetched_postings"
-      ],
-      "fact_ids": [
-        4
-      ]
-    },
-    {
-      "text": "Only 20 of the 234 postings that state a level (9%) are mid-level, the level you asked for.",
+      "text": "Only 18 of the 232 postings that state a level (8%) are mid-level, the level you asked for.",
       "confidence": "High",
-      "postings": 234,
+      "postings": 232,
       "basis": "postings that state a level",
       "sources": [
         "fetched_postings"
@@ -190,11 +178,11 @@
     },
     "recency": {
       "postings_with_date": 500,
-      "posted_last_7_days": 223,
-      "share_last_7_days": 0.446,
+      "posted_last_7_days": 224,
+      "share_last_7_days": 0.448,
       "posted_last_30_days": 500,
       "share_last_30_days": 1.0,
-      "median_age_days": 8.940247760185185,
+      "median_age_days": 8.965877416481481,
       "note": "Not reported: only the most recent postings were kept, so their dates don't show the hiring pace."
     },
     "top_employers": [
@@ -242,8 +230,8 @@
     "skills": [
       {
         "skill": "Java",
-        "postings": 39,
-        "share": 0.078
+        "postings": 38,
+        "share": 0.076
       },
       {
         "skill": "C++",
@@ -252,18 +240,18 @@
       },
       {
         "skill": ".NET",
-        "postings": 22,
-        "share": 0.044
+        "postings": 21,
+        "share": 0.042
       },
       {
         "skill": "C#",
-        "postings": 19,
-        "share": 0.038
+        "postings": 18,
+        "share": 0.036
       },
       {
         "skill": "Python",
-        "postings": 17,
-        "share": 0.034
+        "postings": 16,
+        "share": 0.032
       },
       {
         "skill": "AWS",
@@ -276,12 +264,12 @@
         "share": 0.028
       },
       {
-        "skill": "React",
-        "postings": 13,
-        "share": 0.026
+        "skill": "JavaScript",
+        "postings": 12,
+        "share": 0.024
       },
       {
-        "skill": "JavaScript",
+        "skill": "React",
         "postings": 12,
         "share": 0.024
       },
@@ -291,12 +279,12 @@
         "share": 0.022
       },
       {
-        "skill": "Spring Boot",
-        "postings": 10,
-        "share": 0.02
+        "skill": "C",
+        "postings": 11,
+        "share": 0.022
       },
       {
-        "skill": "C",
+        "skill": "Spring Boot",
         "postings": 10,
         "share": 0.02
       },
@@ -312,32 +300,32 @@
       },
       {
         "skill": "Angular",
-        "postings": 8,
-        "share": 0.016
+        "postings": 7,
+        "share": 0.014
       }
     ],
     "work_mode": {
       "unknown": {
-        "postings": 393,
-        "share": 0.786
+        "postings": 389,
+        "share": 0.778
       },
       "on-site": {
-        "postings": 54,
-        "share": 0.108
+        "postings": 55,
+        "share": 0.11
       },
       "hybrid": {
-        "postings": 35,
-        "share": 0.07
+        "postings": 36,
+        "share": 0.072
       },
       "remote": {
-        "postings": 18,
-        "share": 0.036
+        "postings": 20,
+        "share": 0.04
       }
     },
     "seniority": {
       "unknown": {
-        "postings": 266,
-        "share": 0.532
+        "postings": 268,
+        "share": 0.536
       },
       "senior": {
         "postings": 192,
@@ -348,13 +336,13 @@
         "share": 0.044
       },
       "mid": {
-        "postings": 20,
-        "share": 0.04
+        "postings": 18,
+        "share": 0.036
       }
     }
   },
   "market_wide": {
-    "market_size": 4038,
+    "market_size": 4034,
     "salary_histogram": {
       "buckets": [
         {
@@ -374,7 +362,7 @@
         },
         {
           "from": 80000.0,
-          "jobs": 215,
+          "jobs": 216,
           "label": "$80,000 to $100,000"
         },
         {
@@ -384,16 +372,16 @@
         },
         {
           "from": 120000.0,
-          "jobs": 242,
+          "jobs": 243,
           "label": "$120,000 to $140,000"
         },
         {
           "from": 140000.0,
-          "jobs": 1061,
+          "jobs": 1062,
           "label": "$140,000 and above"
         }
       ],
-      "total_jobs": 2064,
+      "total_jobs": 2067,
       "note": "Adzuna's salary histogram can't be filtered by date and counts its own set of jobs, so its total differs from the open-job count."
     },
     "window_days": 30
@@ -406,7 +394,7 @@
     "date": null
   },
   "data_limits": [
-    "Adzuna gives only the first 500 characters or so of each ad, so skills, work mode and seniority are under-counted: 156 of 500 postings name a concrete skill, 107 state a work mode and 234 state a seniority level.",
+    "Adzuna gives only the first 500 characters or so of each ad, so skills, work mode and seniority are under-counted: 150 of 500 postings name a concrete skill, 111 state a work mode and 232 state a seniority level.",
     "383 postings show only Adzuna's salary estimate; these are left out of all pay figures.",
     "Adzuna counts job postings (demand), not available candidates (supply)."
   ],
@@ -438,7 +426,7 @@
     "area_covered": "Texas",
     "broadening_attempts": 0,
     "postings_analysed": 500,
-    "repeated_ads_collapsed": 193,
+    "repeated_ads_collapsed": 190,
     "pay_sources": {
       "adzuna_salary_fields": 102,
       "ad_text": 15,
@@ -446,14 +434,14 @@
       "duplicates_collapsed": 15
     },
     "cache_used": false,
-    "processing_time_seconds": 36
+    "processing_time_seconds": 32
   },
   "facts": [
     {
       "id": 1,
       "topic": "demand",
-      "statement": "Adzuna lists 4,038 open jobs matching 'Software Engineer' in Texas, posted in the last 30 days (market-wide count).",
-      "postings": 4038,
+      "statement": "Adzuna lists 4,034 open jobs matching 'Software Engineer' in Texas, posted in the last 30 days (market-wide count).",
+      "postings": 4034,
       "basis": "open jobs on Adzuna",
       "confidence": "High",
       "source": "adzuna_market"
@@ -479,8 +467,8 @@
     {
       "id": 4,
       "topic": "skills",
-      "statement": "Java is asked for in 39 of 500 postings (8%).",
-      "postings": 39,
+      "statement": "Java is asked for in 38 of 500 postings (8%).",
+      "postings": 38,
       "basis": "postings asking for Java",
       "confidence": "Medium",
       "source": "fetched_postings"
@@ -497,8 +485,8 @@
     {
       "id": 6,
       "topic": "skills",
-      "statement": ".NET is asked for in 22 of 500 postings (4%).",
-      "postings": 22,
+      "statement": ".NET is asked for in 21 of 500 postings (4%).",
+      "postings": 21,
       "basis": "postings asking for .NET",
       "confidence": "Medium",
       "source": "fetched_postings"
@@ -506,8 +494,8 @@
     {
       "id": 7,
       "topic": "skills",
-      "statement": "C# is asked for in 19 of 500 postings (4%).",
-      "postings": 19,
+      "statement": "C# is asked for in 18 of 500 postings (4%).",
+      "postings": 18,
       "basis": "postings asking for C#",
       "confidence": "Medium",
       "source": "fetched_postings"
@@ -515,8 +503,8 @@
     {
       "id": 8,
       "topic": "skills",
-      "statement": "Python is asked for in 17 of 500 postings (3%).",
-      "postings": 17,
+      "statement": "Python is asked for in 16 of 500 postings (3%).",
+      "postings": 16,
       "basis": "postings asking for Python",
       "confidence": "Medium",
       "source": "fetched_postings"
@@ -542,17 +530,17 @@
     {
       "id": 11,
       "topic": "skills",
-      "statement": "React is asked for in 13 of 500 postings (3%).",
-      "postings": 13,
-      "basis": "postings asking for React",
+      "statement": "JavaScript is asked for in 12 of 500 postings (2%).",
+      "postings": 12,
+      "basis": "postings asking for JavaScript",
       "confidence": "Low",
       "source": "fetched_postings"
     },
     {
       "id": 12,
       "topic": "work_mode",
-      "statement": "Of the 107 postings that state a work mode: on-site 50%, hybrid 33%, remote 17%.",
-      "postings": 107,
+      "statement": "Of the 111 postings that state a work mode: on-site 50%, hybrid 32%, remote 18%.",
+      "postings": 111,
       "basis": "postings that state a work mode",
       "confidence": "High",
       "source": "fetched_postings"
@@ -560,8 +548,8 @@
     {
       "id": 13,
       "topic": "market_pay",
-      "statement": "Adzuna's salary histogram covers 2,064 jobs (not limited to the searched dates), including Adzuna's own estimates; the largest group (1,061 jobs) is in the $140,000 and above bracket. Context only, not the recommended band.",
-      "postings": 2064,
+      "statement": "Adzuna's salary histogram covers 2,067 jobs (not limited to the searched dates), including Adzuna's own estimates; the largest group (1,062 jobs) is in the $140,000 and above bracket. Context only, not the recommended band.",
+      "postings": 2067,
       "basis": "jobs in Adzuna's salary histogram",
       "confidence": "High",
       "source": "adzuna_market"
@@ -580,22 +568,23 @@
     "Model called search_jobs({\"what\": \"Software Developer\", \"where\": \"Texas\", \"country\": \"us\", \"max_days_old\": 30, \"pages\": 8})",
     "Model called search_jobs({\"what\": \"Application Developer\", \"where\": \"Texas\", \"country\": \"us\", \"max_days_old\": 30, \"pages\": 3})",
     "Model called search_jobs({\"what\": \"Software Programmer\", \"where\": \"Texas\", \"country\": \"us\", \"max_days_old\": 30, \"pages\": 3})",
-    "Fetched 1,125 postings (Adzuna calls: 23, from cache: 0, retries: 0); 1,010 distinct ads; 738 match the planned titles. Postings kept so far: 500.",
-    "Collapsed 193 repeated ads so far (same employer and title, with the same text or location).",
-    "Kept the 500 most recent of 545 relevant postings (target: 500).",
-    "Adzuna lists 4,038 jobs matching 'Software Engineer' in Texas (market-wide count, separate from the postings we fetched).",
+    "Fetched 1,120 postings (Adzuna calls: 23, from cache: 0, retries: 0); 1,008 distinct ads; 736 match the planned titles. Postings kept so far: 500.",
+    "Collapsed 190 repeated ads so far (same employer and title, with the same text or location).",
+    "Kept the 500 most recent of 546 relevant postings (target: 500).",
+    "Adzuna lists 4,034 jobs matching 'Software Engineer' in Texas (market-wide count, separate from the postings we fetched).",
     "Currency: USD (country default), annual pay.",
     "Fetched Adzuna's market-wide salary histogram for 'Software Engineer' in Texas (context only).",
-    "Skill names: 192 distinct names; 14 merged as variants or synonyms: ASP.NET Core → ASP.NET, CSS3 → CSS, Dynamics 365 → Microsoft Dynamics 365, Google Cloud Platform → Google Cloud, Microsoft Azure → Azure, Microsoft SQL Server → SQL Server, OAuth 2.0 → OAuth, Oracle → Oracle Database, Oracle PL/SQL → PL/SQL, REST APIs → REST API, RESTful API → REST API, RESTful APIs → REST API, React.js → React, WebAPI → Web APIs.",
-    "Skill grouping checks (3): kept 'VB.NET' apart from '.NET' (spelling not confirmed); kept 'CI/CD' apart from 'CI' (abbreviation not confirmed); kept 'Maximo Application Suite' apart from 'IBM Maximo' (spelling not confirmed)",
+    "Skill names: 179 distinct names; 11 merged as variants or synonyms: ASP.NET Core → ASP.NET, CSS3 → CSS, Google Cloud Platform → Google Cloud, Microsoft .NET → .NET, Microsoft Azure → Azure, OAuth 2.0 → OAuth, Oracle PL/SQL → PL/SQL, REST APIs → REST API, RESTful API → REST API, RESTful APIs → REST API, React.js → React.",
+    "Skill grouping checks (1): kept 'CI/CD' apart from 'CI' (abbreviation not confirmed)",
     "Analysed 500 of 500 postings in 10 parallel batches.",
     "Pay: 117 of 500 postings disclose usable pay (15 of them from pay written in the posting text); 13 hourly and 2 monthly figures converted to annual; left out: 383 Adzuna estimates, 0 with no salary, 0 implausible.",
     "Pay: 15 repeated salaries (same employer, with the same title or pay range) were collapsed, leaving 102 salaries for the band and spread.",
     "Pay written in posting text: 15 quote(s) accepted (found word for word in the posting), 0 rejected (not found in the posting, or unreadable).",
     "Outlook: Competitive, High confidence (demand high, pay spread normal).",
+    "Dropped an insight that repeats an action point's fact: Only 23% of the postings we analysed disclose salary information, which may affect transparency and candidate attraction.",
     "Number check passed: every number in the brief comes from the facts.",
-    "Processing time: 36 seconds (waiting at the pauses is not counted)."
+    "Processing time: 32 seconds (waiting at the pauses is not counted)."
   ],
-  "run_time_seconds": 39.0,
-  "processing_time_seconds": 35.6
+  "run_time_seconds": 35.5,
+  "processing_time_seconds": 32.4
 }
