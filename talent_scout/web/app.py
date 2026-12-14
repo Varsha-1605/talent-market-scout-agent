@@ -15,8 +15,8 @@ from talent_scout.models import Currency, HiringRequest, PlanReview, WorkMode
 from talent_scout.planning.plan_edits import apply_plan_edits
 from talent_scout.settings import USE_CACHE
 from talent_scout.storage import get_preferences, open_storage, save_preferences
+from talent_scout.web.background_runs import BackgroundRuns, RunError
 from talent_scout.web.rate_limit import RunLimiter
-from talent_scout.web.runs import BackgroundRuns, RunError
 
 STATIC_FOLDER = Path(__file__).parent / "static"
 

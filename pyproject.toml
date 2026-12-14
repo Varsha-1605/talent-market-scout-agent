@@ -16,6 +16,17 @@ dependencies = [
     "uvicorn>=0.56.0",
 ]
 
+[project.scripts]
+talent-scout-web = "talent_scout.web.server:main"
+
+[build-system]
+requires = ["uv_build>=0.9.13,<0.10.0"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "talent_scout"
+module-root = ""
+
 [dependency-groups]
 dev = [
     "bandit>=1.9.4",
@@ -43,4 +54,4 @@ ignore = ["RUF001", "RUF002", "RUF003", "B905"]
 
 [tool.mypy]
 python_version = "3.13"
-files = ["talent_scout", "tests", "run_agent.py", "run_server.py"]
+files = ["talent_scout", "tests", "run_agent.py"]

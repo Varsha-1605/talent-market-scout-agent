@@ -1395,7 +1395,7 @@ wheels = [
 [[package]]
 name = "talent-market-scout-agent"
 version = "0.1.0"
-source = { virtual = "." }
+source = { editable = "." }
 dependencies = [
     { name = "fastapi" },
     { name = "httpx" },

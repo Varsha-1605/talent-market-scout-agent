@@ -13,7 +13,7 @@ from langgraph.types import interrupt
 from talent_scout.planning.plan_request import load_preferences
 from talent_scout.state import AgentState
 from talent_scout.web import app as web_app
-from talent_scout.web import runs as web_runs
+from talent_scout.web import background_runs as web_runs
 from talent_scout.web.app import create_app
 from talent_scout.web.rate_limit import RunLimiter
 
