@@ -6,8 +6,8 @@ def count_of(count: int, noun: str, plural: str | None = None) -> str:
     return f"{count:,} {noun if count == 1 else plural or noun + 's'}"
 
 
-def verb(count: int, singular: str, plural: str) -> str:
-    """The verb that agrees with the count: verb(1, "shows", "show") -> "shows"."""
+def pick_verb(count: int, singular: str, plural: str) -> str:
+    """The verb that agrees with the count: pick_verb(1, "shows", "show") -> "shows"."""
     return singular if count == 1 else plural
 
 

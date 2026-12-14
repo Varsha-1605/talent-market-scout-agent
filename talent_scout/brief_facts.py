@@ -26,7 +26,7 @@ from talent_scout.scoring import (
     spread_level,
 )
 from talent_scout.skills import seniority_level
-from talent_scout.wording import count_of, verb
+from talent_scout.wording import count_of, pick_verb
 
 CURRENCY_SIGNS = {"USD": "$", "GBP": "£", "EUR": "€"}
 MAX_SKILL_FACTS = 8
@@ -64,7 +64,7 @@ def format_range(low: float, high: float, currency: str) -> str:
 def advertised_pay_sentence(ranges: list[dict], currency: str) -> str:
     """Each posting's own pay, e.g. "1 posting discloses pay: ₹18–26 lakh a year."."""
     listed = " and ".join(format_range(entry["low"], entry["high"], currency) for entry in ranges)
-    return f"{count_of(len(ranges), 'posting')} {verb(len(ranges), 'discloses', 'disclose')} pay: {listed} a year."
+    return f"{count_of(len(ranges), 'posting')} {pick_verb(len(ranges), 'discloses', 'disclose')} pay: {listed} a year."
 
 
 def format_percent(share: float) -> str:
@@ -137,7 +137,7 @@ def build_facts(state: dict) -> list[dict]:
             facts,
             "recency",
             f"Within the searched {days}-day window, {format_percent(recency['share_last_7_days'])} of the analysed postings "
-            f"({format_count(recency['posted_last_7_days'])}) {verb(recency['posted_last_7_days'], 'was', 'were')} "
+            f"({format_count(recency['posted_last_7_days'])}) {pick_verb(recency['posted_last_7_days'], 'was', 'were')} "
             f"posted in the last 7 days; the median posting is {count_of(round(recency['median_age_days']), 'day')} old.",
             count,
             "postings",
@@ -277,15 +277,15 @@ def seniority_sentence(state: dict) -> dict | None:
             )
         elif not stated.get(requested):
             text = (
-                f"None of the {count_of(total, 'posting')} that {verb(total, 'states', 'state')} a level "
-                f"{verb(total, 'is', 'are')} {requested}-level, the level you asked for."
+                f"None of the {count_of(total, 'posting')} that {pick_verb(total, 'states', 'state')} a level "
+                f"{pick_verb(total, 'is', 'are')} {requested}-level, the level you asked for."
             )
         else:
             matching = stated[requested]
             share = matching / total
             text = (
                 f"{'Only ' if share < 0.5 else ''}{format_count(matching)} of the {count_of(total, 'posting')} "
-                f"that {verb(total, 'states', 'state')} a level ({format_percent(share)}) "
+                f"that {pick_verb(total, 'states', 'state')} a level ({format_percent(share)}) "
                 f"{'is' if 1 in (matching, total) else 'are'} {requested}-level, the level you asked for."
             )
     elif total >= MEDIUM_CONFIDENCE_MIN_POSTINGS:
@@ -428,8 +428,8 @@ def data_limits(state: dict) -> list[str]:
         "Adzuna gives only the first 500 characters or so of each ad, so skills, work mode and seniority are "
         f"under-counted: {format_count(with_skills)} of {count_of(analysed, 'posting')} "
         f"{'names' if 1 in (with_skills, analysed) else 'name'} a concrete skill, {format_count(work_modes)} "
-        f"{verb(work_modes, 'states', 'state')} a work mode and {format_count(levels)} "
-        f"{verb(levels, 'states', 'state')} a seniority level.",
+        f"{pick_verb(work_modes, 'states', 'state')} a work mode and {format_count(levels)} "
+        f"{pick_verb(levels, 'states', 'state')} a seniority level.",
     ]
     if work_modes < MEDIUM_CONFIDENCE_MIN_POSTINGS:
         limits.append("Too few postings state a work mode to report work-mode shares.")
@@ -437,8 +437,8 @@ def data_limits(state: dict) -> list[str]:
         limits.append("Too few postings state a seniority level to report seniority shares.")
     if pay["excluded_predicted"]:
         limits.append(
-            f"{count_of(pay['excluded_predicted'], 'posting')} {verb(pay['excluded_predicted'], 'shows', 'show')} "
-            f"only Adzuna's salary estimate; {verb(pay['excluded_predicted'], 'it is', 'these are')} left out of all pay figures."
+            f"{count_of(pay['excluded_predicted'], 'posting')} {pick_verb(pay['excluded_predicted'], 'shows', 'show')} "
+            f"only Adzuna's salary estimate; {pick_verb(pay['excluded_predicted'], 'it is', 'these are')} left out of all pay figures."
         )
     days = state["search_plan"]["max_days_old"]
     if days != DEMAND_WINDOW_DAYS:

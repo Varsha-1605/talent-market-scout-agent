@@ -3,7 +3,7 @@
 The thresholds are the constants below. They are judgement calls, not calibrated against hiring outcomes.
 """
 
-from talent_scout.wording import count_of, verb
+from talent_scout.wording import count_of
 
 # Confidence tags: how many postings stand behind an insight.
 HIGH_CONFIDENCE_MIN_POSTINGS = 50

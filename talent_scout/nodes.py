@@ -31,15 +31,6 @@ from talent_scout.salary import (
     parse_pay_quote,
     quote_appears_in_posting,
 )
-from talent_scout.storage import get_preferences
-from talent_scout.skills import (
-    check_skill_groups,
-    count_shares,
-    count_skills,
-    names_by_key,
-    requested_matches,
-    seniority_level,
-)
 from talent_scout.settings import (
     ADZUNA_COUNTRIES,
     ANALYSIS_USES_FAST_MODEL,
@@ -48,8 +39,17 @@ from talent_scout.settings import (
     is_supported_country,
     supported_countries_text,
 )
-from talent_scout.wording import count_of, verb
+from talent_scout.skills import (
+    check_skill_groups,
+    count_shares,
+    count_skills,
+    names_by_key,
+    requested_matches,
+    seniority_level,
+)
+from talent_scout.storage import get_preferences
 from talent_scout.tools import MAX_PAGES_PER_SEARCH, RESULTS_PER_PAGE, fetch_salary_histogram, search_jobs
+from talent_scout.wording import count_of, pick_verb
 
 
 def describe_request(request: dict) -> str:
@@ -292,17 +292,9 @@ def keep_searches_to_the_plan(search_calls: list[dict], plan: dict) -> tuple[lis
 HISTOGRAM_CALLS = 1  # kept back from the searches, for compute_market_stats
 
 
-async def fetch_postings(state: dict) -> dict:
-    """The model decides the search_jobs calls for the plan; Python runs them in parallel within the call budget.
-
-    New postings are de-duplicated, filtered to titles that match the plan, and added to earlier ones.
-    """
-    plan = state["search_plan"]
-    main_title = plan["title_variants"][0]
-    use_cache = state["request"].get("use_cache", USE_CACHE)
-    calls_used = state.get("adzuna_calls_used", 0)
-    calls_left = max(0, MAX_ADZUNA_CALLS_PER_RUN - calls_used - HISTOGRAM_CALLS)
-
+async def choose_searches(plan: dict, calls_left: int) -> tuple[list[dict], list[str]]:
+    """The model decides the search_jobs calls for the plan; Python fills in if it makes none, and keeps
+    every call within the plan. Returns (calls, notes)."""
     model = get_chat_model().bind_tools([search_jobs])
     situation = f"Approved search plan:\n{json.dumps(plan, indent=2)}\n\nAdzuna calls left: {calls_left}."
     reply = await model.ainvoke([SystemMessage(prompts.FETCH_POSTINGS), HumanMessage(situation)])
@@ -312,90 +304,133 @@ async def fetch_postings(state: dict) -> dict:
         search_calls = default_search_calls(plan)
         notes.append("The model made no search_jobs call, so the agent searched each planned title itself.")
     search_calls, plan_notes = keep_searches_to_the_plan(search_calls, plan)
-    notes.extend(plan_notes)
+    return search_calls, notes + plan_notes
 
+
+async def run_searches(search_calls: list[dict], calls_left: int, use_cache: bool) -> list[dict | BaseException]:
+    """Run the searches in parallel, each within its share of the call budget."""
     searches = [
         search_jobs.ainvoke({**args, "use_cache": use_cache, "max_calls": share})
         for args, share in share_out_budget(search_calls, calls_left)
     ]
-    reports = await asyncio.gather(*searches, return_exceptions=True)
+    return await asyncio.gather(*searches, return_exceptions=True)
 
-    new_postings = []
-    counts_by_title = {}
-    calls = cache_hits = retries = 0
-    errors = []
+
+def add_up_search_reports(reports: list[dict | BaseException]) -> dict:
+    """One total over all searches: postings, job counts by title, call statistics and distinct errors."""
+    totals = {"postings": [], "counts_by_title": {}, "calls": 0, "cache_hits": 0, "retries": 0, "errors": []}
     for report in reports:
-        if isinstance(report, Exception):
-            errors.append(f"Adzuna fetch failed: {report}")
+        if isinstance(report, BaseException):
+            totals["errors"].append(f"Adzuna fetch failed: {report}")
             continue
-        calls += report["calls"]
-        cache_hits += report["cache_hits"]
-        retries += report["retries"]
-        errors.extend(report["errors"])
-        new_postings.extend(report["postings"])
+        for statistic in ("calls", "cache_hits", "retries"):
+            totals[statistic] += report[statistic]
+        totals["errors"].extend(report["errors"])
+        totals["postings"].extend(report["postings"])
         if report["count"] is not None:
-            counts_by_title[report["what"].strip().casefold()] = report["count"]
-    errors = list(dict.fromkeys(errors))  # the same error from several calls is listed once
+            totals["counts_by_title"][report["what"].strip().casefold()] = report["count"]
+    totals["errors"] = list(dict.fromkeys(totals["errors"]))  # the same error from several calls is listed once
+    return totals
 
+
+def merge_new_postings(state: dict, new_postings: list[dict], plan: dict) -> tuple[dict, list[str]]:
+    """Add the relevant new postings to the earlier ones, without repeats, keeping at most the target.
+
+    Returns (the state fields that change, notes).
+    """
     # Off-title ads are dropped first, so one of them can't stand in for a relevant ad with the same text.
     distinct_new = list({posting["id"]: posting for posting in new_postings}.values())
     relevant_new = [posting for posting in distinct_new if is_relevant(posting["title"], plan["title_variants"])]
     repeated_ids = set(state.get("repeated_ad_ids") or [])
     all_relevant = dedupe_postings(state.get("postings", []) + relevant_new, repeated_ids)
-    all_postings = keep_most_recent(all_relevant, plan["target_postings"])
+    kept = keep_most_recent(all_relevant, plan["target_postings"])
 
-    # The brief names the main title beside this number, so another title's count never stands in for it.
-    market_size = counts_by_title.get(main_title.strip().casefold())
-    notes.append(
-        f"Fetched {count_of(len(new_postings), 'posting')} (Adzuna calls: {calls}, from cache: {cache_hits}, retries: {retries}); "
-        f"{count_of(len(distinct_new), 'distinct ad')}; {len(relevant_new)} {verb(len(relevant_new), 'matches', 'match')} the planned titles. "
-        f"Postings kept so far: {len(all_postings)}."
-    )
+    notes = [
+        f"{count_of(len(distinct_new), 'distinct ad')}; "
+        f"{len(relevant_new)} {pick_verb(len(relevant_new), 'matches', 'match')} the planned titles. "
+        f"Postings kept so far: {len(kept)}."
+    ]
     if repeated_ids:
         notes.append(
-            f"Collapsed {count_of(len(repeated_ids), 'repeated ad')} so far (same employer and title, with the same text "
-            "or location)."
+            f"Collapsed {count_of(len(repeated_ids), 'repeated ad')} so far (same employer and title, with the same "
+            "text or location)."
         )
-    if len(all_relevant) > len(all_postings):
+    if len(all_relevant) > len(kept):
         notes.append(
-            f"Kept the {len(all_postings)} most recent of {len(all_relevant)} relevant postings "
+            f"Kept the {len(kept)} most recent of {len(all_relevant)} relevant postings "
             f"(target: {plan['target_postings']})."
         )
-    if cache_hits:
-        notes.append(f"Used the 24-hour cache for {count_of(cache_hits, 'Adzuna request')}.")
-    if market_size is not None:
-        notes.append(
-            f"Adzuna lists {count_of(market_size, 'job')} matching '{main_title}' in {plan['location'] or 'the whole country'} "
-            "(market-wide count, separate from the postings we fetched)."
-        )
-    else:
-        notes.append(f"Adzuna gave no market-wide count for '{main_title}', so demand is unknown.")
-    notes.extend(f"Adzuna error: {error}" for error in errors)
-    update = {
-        "postings": all_postings,
+    changes = {
+        "postings": kept,
         "repeated_ad_ids": sorted(repeated_ids),
-        "postings_trimmed": len(all_relevant) > len(all_postings),
-        "market_size": market_size,
-        "adzuna_calls_used": calls_used + calls,
-        "cache_hits": state.get("cache_hits", 0) + cache_hits,
-        "adzuna_retries": state.get("adzuna_retries", 0) + retries,
-        "fetch_errors": errors,
+        "postings_trimmed": len(all_relevant) > len(kept),
     }
-    # Which area the data covers: the plan's location, which broadening may have widened.
-    country_name = ADZUNA_COUNTRIES.get(plan["country_code"], plan["country_code"])
-    update["data_area"] = plan["location"] or f"the whole of {country_name}"
+    return changes, notes
 
-    # Use the same rule as the graph's routing to write notes when this is the last fetch.
-    route = route_after_fetch({**state, **update})
-    if route in ("enough", "continue_with_few") and plan["location"] != state["location"]:
-        notes.append(f"Data covers {update['data_area']}, not only {state['location']} (the search was widened).")
+
+def market_size_note(market_size: int | None, main_title: str, location: str) -> str:
+    if market_size is None:
+        return f"Adzuna gave no market-wide count for '{main_title}', so demand is unknown."
+    return (
+        f"Adzuna lists {count_of(market_size, 'job')} matching '{main_title}' in {location or 'the whole country'} "
+        "(market-wide count, separate from the postings we fetched)."
+    )
+
+
+def searched_area(plan: dict) -> str:
+    """The area the postings cover, in words: the plan's location, which broadening may have widened."""
+    country_name = ADZUNA_COUNTRIES.get(plan["country_code"], plan["country_code"])
+    return plan["location"] or f"the whole of {country_name}"
+
+
+def last_fetch_notes(state: dict) -> list[str]:
+    """Notes about a widened area or too few postings, written only when no further fetch will follow."""
+    route = route_after_fetch(state)  # the same rule the graph routes by
+    notes = []
+    if route in ("enough", "continue_with_few") and state["search_plan"]["location"] != state["location"]:
+        notes.append(f"Data covers {state['data_area']}, not only {state['location']} (the search was widened).")
     if route == "continue_with_few":
         notes.append(
-            f"Only {count_of(len(all_postings), 'relevant posting')} after "
+            f"Only {count_of(len(state['postings']), 'relevant posting')} after "
             f"{count_of(state.get('broaden_attempts', 0), 'broader search', 'broader searches')} "
-            f"(we aim for at least {postings_needed(state | update)}); continuing with what we have, so treat the brief as directional."
+            f"(we aim for at least {postings_needed(state)}); "
+            "continuing with what we have, so treat the brief as directional."
         )
-    return {**update, "notes": notes}
+    return notes
+
+
+async def fetch_postings(state: dict) -> dict:
+    """Search Adzuna for the plan's titles and add the relevant postings to those already found."""
+    plan = state["search_plan"]
+    main_title = plan["title_variants"][0]
+    use_cache = state["request"].get("use_cache", USE_CACHE)
+    calls_used = state.get("adzuna_calls_used", 0)
+    calls_left = max(0, MAX_ADZUNA_CALLS_PER_RUN - calls_used - HISTOGRAM_CALLS)
+
+    search_calls, notes = await choose_searches(plan, calls_left)
+    found = add_up_search_reports(await run_searches(search_calls, calls_left, use_cache))
+    changes, merge_notes = merge_new_postings(state, found["postings"], plan)
+    notes.append(
+        f"Fetched {count_of(len(found['postings']), 'posting')} (Adzuna calls: {found['calls']}, "
+        f"from cache: {found['cache_hits']}, retries: {found['retries']}); {merge_notes[0]}"
+    )
+    notes += merge_notes[1:]
+    if found["cache_hits"]:
+        notes.append(f"Used the 24-hour cache for {count_of(found['cache_hits'], 'Adzuna request')}.")
+    # The brief names the main title beside this number, so another title's count never stands in for it.
+    market_size = found["counts_by_title"].get(main_title.strip().casefold())
+    notes.append(market_size_note(market_size, main_title, plan["location"]))
+    notes += [f"Adzuna error: {error}" for error in found["errors"]]
+
+    update = changes | {
+        "market_size": market_size,
+        "adzuna_calls_used": calls_used + found["calls"],
+        "cache_hits": state.get("cache_hits", 0) + found["cache_hits"],
+        "adzuna_retries": state.get("adzuna_retries", 0) + found["retries"],
+        "fetch_errors": found["errors"],
+        "data_area": searched_area(plan),
+    }
+    return update | {"notes": notes + last_fetch_notes(state | update)}
 
 
 MIN_DAYS_FOR_RECENCY = 15  # a window of 14 days or less says nothing about how recent hiring is
@@ -587,7 +622,7 @@ async def merge_batch_results(state: dict) -> dict:
     if pay["duplicates_collapsed"]:
         notes.append(
             f"Pay: {count_of(pay['duplicates_collapsed'], 'repeated salary', 'repeated salaries')} (same employer, with the "
-            f"same title or pay range) {verb(pay['duplicates_collapsed'], 'was', 'were')} collapsed, leaving "
+            f"same title or pay range) {pick_verb(pay['duplicates_collapsed'], 'was', 'were')} collapsed, leaving "
             f"{count_of(pay['disclosed'], 'salary', 'salaries')} for the band and spread."
         )
     if text_pay_accepted or text_pay_rejected:

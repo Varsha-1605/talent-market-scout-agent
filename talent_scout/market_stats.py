@@ -1,6 +1,5 @@
 """Market numbers computed in plain Python from the postings (never by the LLM)."""
 
-import re
 import statistics
 from collections import Counter
 from datetime import datetime, timezone

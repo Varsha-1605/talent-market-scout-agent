@@ -5,7 +5,7 @@ brief.md is for the client: the technical run log stays in brief.json (run_notes
 
 from talent_scout.brief_facts import advertised_pay_sentence, format_count, format_money, format_percent
 from talent_scout.scoring import MIN_PAY_POSTINGS_FOR_SPREAD
-from talent_scout.wording import count_of, singular_basis, verb
+from talent_scout.wording import count_of, singular_basis
 
 SOURCE_LABELS = {"fetched_postings": "postings we analysed", "adzuna_market": "Adzuna market-wide data"}
 MAX_SKILLS_IN_TABLE = 15
