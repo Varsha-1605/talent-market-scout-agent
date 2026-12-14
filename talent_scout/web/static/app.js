@@ -113,7 +113,7 @@ async function follow() {
     try {
       await showBrief(threadId);
     } catch (error) {
-      showMessage(`The brief could not be loaded (${error.message}). Refresh the page to try again.`);
+      showMessage(`The brief could not be loaded. ${error.message} Refresh the page to try again.`);
     }
   } else {
     showMessage(report.error); // "error" or "interrupted"
