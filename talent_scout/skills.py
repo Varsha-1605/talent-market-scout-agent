@@ -20,7 +20,7 @@ def names_by_key(skills_per_posting: list[list[str]]) -> dict[str, str]:
     spellings = Counter(
         " ".join(skill.split()) for skills in skills_per_posting for skill in skills if skill_key(skill)
     )
-    best = {}
+    best: dict[str, str] = {}
     for spelling, _ in spellings.most_common():
         best.setdefault(skill_key(spelling), spelling)
     return best
@@ -118,7 +118,7 @@ def count_skills(
 
     Share = postings asking for the skill / postings analysed.
     """
-    counts = Counter()
+    counts: Counter[str] = Counter()
     for skills in skills_per_posting:
         in_this_posting = {display_for_key.get(skill_key(skill), skill.strip()) for skill in skills if skill_key(skill)}
         counts.update(in_this_posting)

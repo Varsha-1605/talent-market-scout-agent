@@ -3,6 +3,7 @@
 import re
 import time
 from datetime import UTC, datetime
+from typing import Any
 
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 
@@ -102,7 +103,8 @@ def brief_prompt_input(state: dict, facts: list[dict], recommendations: dict) ->
     outlook = state["outlook"]
     lines += ["", f"Outlook label (already decided): {outlook['label']}", f"Rule: {outlook['rule']}", "Signals:"]
     lines += [
-        f"- {signal['name']}: {signal['value']} -> {signal['level']} (thresholds: {signal['thresholds']}; {signal['source']})"
+        f"- {signal['name']}: {signal['value']} -> {signal['level']} (thresholds: {signal['thresholds']}; "
+        f"{signal['source']})"
         for signal in outlook["signals"]
     ]
     band = recommendations["salary_band"]
@@ -293,7 +295,7 @@ async def write_brief(state: dict) -> dict:
     """Facts (Python) -> draft (model) -> number check, one re-ask -> drop what still fails -> assemble (Python)."""
     facts = build_facts(state)
     facts_by_id = {fact["id"]: fact for fact in facts}
-    recommendations = {
+    recommendations: dict[str, Any] = {
         "job_title": recommend_job_title(state),
         "salary_band": recommend_salary_band(state),
         "lead_skills": recommend_lead_skills(state),
@@ -367,7 +369,7 @@ def assemble_brief(
 
 def describe_market_wide(state: dict) -> dict:
     """Adzuna's numbers with what each covers, and the histogram's brackets in words (for the page)."""
-    market = dict(state["market_stats"]["adzuna_market"])
+    market: dict[str, Any] = dict(state["market_stats"]["adzuna_market"])
     market["window_days"] = state["search_plan"]["max_days_old"]
     histogram = market.get("salary_histogram")
     if histogram:

@@ -44,7 +44,10 @@ FACTS = [
 
 def test_draft_with_only_fact_numbers_passes():
     allowed = allowed_numbers(FACTS)
-    text = "Across the market there are 1,234 open jobs; the top 5 skills include SQL (7%), and 2–3 offers pay ₹12.8 lakh to ₹17.5 lakh."
+    text = (
+        "Across the market there are 1,234 open jobs; the top 5 skills include SQL (7%), and 2–3 offers pay ₹12.8 "
+        "lakh to ₹17.5 lakh."
+    )
     assert check_numbers_in_text(text, allowed) == []
 
 

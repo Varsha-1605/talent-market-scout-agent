@@ -51,7 +51,7 @@ ADZUNA_COUNTRIES = {
 
 def is_supported_country(country_code: str | None) -> bool:
     """True if Adzuna has job data for this two-letter country code."""
-    return bool(country_code) and country_code.strip().lower() in ADZUNA_COUNTRIES
+    return (country_code or "").strip().lower() in ADZUNA_COUNTRIES
 
 
 def supported_countries_text() -> str:

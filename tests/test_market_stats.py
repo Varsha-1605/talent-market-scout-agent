@@ -1,7 +1,7 @@
 """Market numbers: pay statistics, recency, employers, the histogram and exchange rates."""
 
 import statistics
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import httpx
 import pytest
@@ -35,7 +35,7 @@ def test_salary_stats_with_no_disclosed_pay():
 
 
 def test_recency():
-    now = datetime(2026, 12, 13, tzinfo=timezone.utc)
+    now = datetime(2026, 12, 13, tzinfo=UTC)
     created = [(now - timedelta(days=days)).isoformat() for days in (1, 3, 10, 40)] + ["not a date"]
     recency = compute_recency([{"created": c} for c in created], now)
     assert recency["posted_last_7_days"] == 2

@@ -41,7 +41,7 @@ def test_invalid_values_are_rejected_and_plan_unchanged():
 
 
 def test_unknown_key_and_unsupported_country_are_rejected():
-    new_plan, accepted, rejected = apply_plan_edits(PLAN, {"salary": "high", "country": "bd"})
+    new_plan, _, rejected = apply_plan_edits(PLAN, {"salary": "high", "country": "bd"})
     assert new_plan == PLAN
     assert "unknown field" in rejected[0]
     assert "does not cover" in rejected[1]

@@ -85,3 +85,4 @@ async def adzuna_get(path: str, params: dict, use_cache: bool, client: httpx.Asy
                     raise AdzunaError(f"Adzuna failed after {MAX_ATTEMPTS} attempts for {path}: {error}") from error
                 retries += 1
                 await asyncio.sleep(BACKOFF_SECONDS * 2 ** (attempt - 1))
+    raise AdzunaError(f"Adzuna was not called for {path}")  # reached only if MAX_ATTEMPTS were below 1

@@ -31,7 +31,8 @@ and false if it is a city (e.g. London, Bangalore).
 
 Always give your best reading of the role, the location and its two-letter country code."""
 
-READ_CLARIFYING_ANSWERS = """You turn a hiring request plus the user's answers to clarifying questions into a specific search request.
+READ_CLARIFYING_ANSWERS = """You turn a hiring request plus the user's answers to clarifying questions into a \
+specific search request.
 
 Rules:
 - Use each answer when it is specific.
@@ -51,7 +52,8 @@ Write:
   A title naming a different field or specialism is a different job: a Systems Engineer is not a Software Engineer,
   and a Data Scientist is not a Data Analyst.
   Example for Data Analyst: "Data Analyst", "Analytics Analyst", "Reporting Analyst", "BI Analyst".
-  It is fine, and often better, to give fewer than 5. Do not add words like Junior, Senior, Lead or Principal unless a seniority is given,
+  It is fine, and often better, to give fewer than 5. Do not add words like Junior, Senior, Lead or Principal \
+unless a seniority is given,
   and then only that seniority.
 - location: as Adzuna would understand it (city, state or region).
 - country_code: two-letter lowercase code.
@@ -70,7 +72,8 @@ You get the current plan, how many relevant postings it found, and which broaden
   Never go from a city straight to the whole country.
 Keep the country code and target_postings unchanged. Never add neighbouring jobs or seniority levels."""
 
-ANALYSE_BATCH = """You read job postings and extract facts from each one. Return one entry for EVERY posting, using its id.
+ANALYSE_BATCH = """You read job postings and extract facts from each one. Return one entry for EVERY posting, \
+using its id.
 
 For each posting:
 - skills: only concrete skills, tools, technologies, methods and certifications it asks for. Use common

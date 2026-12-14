@@ -4,6 +4,7 @@ import asyncio
 import json
 import math
 import time
+from typing import Any
 
 from langchain_core.messages import HumanMessage, SystemMessage
 from langgraph.store.base import BaseStore
@@ -48,7 +49,13 @@ from talent_scout.skills import (
     seniority_level,
 )
 from talent_scout.storage import get_preferences
-from talent_scout.tools import MAX_PAGES_PER_SEARCH, RESULTS_PER_PAGE, fetch_salary_histogram, search_jobs
+from talent_scout.tools import (
+    MAX_PAGES_PER_SEARCH,
+    RESULTS_PER_PAGE,
+    HistogramReport,
+    fetch_salary_histogram,
+    search_jobs,
+)
 from talent_scout.wording import count_of, pick_verb
 
 
@@ -119,7 +126,7 @@ async def check_request(state: dict) -> dict:
     assumptions = []
     if not check.is_clear:
         questions = add_follow_up_questions(
-            check.clarifying_questions, check.location, check.location_is_broad_area, request.get("seniority")
+            check.clarifying_questions or [], check.location, check.location_is_broad_area, request.get("seniority")
         )
     elif check.location_is_broad_area:
         assumptions.append(f"Searching the whole of {check.location}, as no city was given.")
@@ -298,7 +305,7 @@ async def choose_searches(plan: dict, calls_left: int) -> tuple[list[dict], list
     model = get_chat_model().bind_tools([search_jobs])
     situation = f"Approved search plan:\n{json.dumps(plan, indent=2)}\n\nAdzuna calls left: {calls_left}."
     reply = await model.ainvoke([SystemMessage(prompts.FETCH_POSTINGS), HumanMessage(situation)])
-    search_calls = [call for call in reply.tool_calls if call["name"] == "search_jobs"]
+    search_calls: list[dict] = [dict(call) for call in reply.tool_calls if call["name"] == "search_jobs"]
     notes = [f"Model called search_jobs({json.dumps(call['args'])})" for call in search_calls]
     if not search_calls:
         search_calls = default_search_calls(plan)
@@ -318,7 +325,14 @@ async def run_searches(search_calls: list[dict], calls_left: int, use_cache: boo
 
 def add_up_search_reports(reports: list[dict | BaseException]) -> dict:
     """One total over all searches: postings, job counts by title, call statistics and distinct errors."""
-    totals = {"postings": [], "counts_by_title": {}, "calls": 0, "cache_hits": 0, "retries": 0, "errors": []}
+    totals: dict[str, Any] = {
+        "postings": [],
+        "counts_by_title": {},
+        "calls": 0,
+        "cache_hits": 0,
+        "retries": 0,
+        "errors": [],
+    }
     for report in reports:
         if isinstance(report, BaseException):
             totals["errors"].append(f"Adzuna fetch failed: {report}")
@@ -346,9 +360,11 @@ def merge_new_postings(state: dict, new_postings: list[dict], plan: dict) -> tup
     kept = keep_most_recent(all_relevant, plan["target_postings"])
 
     notes = [
-        f"{count_of(len(distinct_new), 'distinct ad')}; "
-        f"{len(relevant_new)} {pick_verb(len(relevant_new), 'matches', 'match')} the planned titles. "
-        f"Postings kept so far: {len(kept)}."
+        (
+            f"{count_of(len(distinct_new), 'distinct ad')}; "
+            f"{len(relevant_new)} {pick_verb(len(relevant_new), 'matches', 'match')} the planned titles. "
+            f"Postings kept so far: {len(kept)}."
+        )
     ]
     if repeated_ids:
         notes.append(
@@ -467,7 +483,7 @@ async def compute_market_stats(state: dict) -> dict:
 
     plan = state["search_plan"]
     main_title = plan["title_variants"][0]
-    histogram_report = {"histogram": None, "calls": 0, "cache_hits": 0, "retries": 0, "errors": []}
+    histogram_report: HistogramReport = {"histogram": None, "calls": 0, "cache_hits": 0, "retries": 0, "errors": []}
     if state.get("adzuna_calls_used", 0) < MAX_ADZUNA_CALLS_PER_RUN:
         use_cache = request.get("use_cache", USE_CACHE)
         histogram_report = await fetch_salary_histogram(main_title, plan["location"], country, use_cache)
@@ -500,7 +516,8 @@ async def compute_market_stats(state: dict) -> dict:
         )
     if histogram:
         notes.append(
-            f"Fetched Adzuna's market-wide salary histogram for '{main_title}' in {state.get('data_area')} (context only)."
+            f"Fetched Adzuna's market-wide salary histogram for '{main_title}' in {state.get('data_area')} (context "
+            "only)."
         )
     notes.extend(f"Adzuna error: {error}" for error in histogram_report["errors"])
     return {
@@ -557,7 +574,7 @@ async def analyse_batch(batch: dict) -> dict:
         retried = len(missing)
         if missing:
             analyses.update(await analyse_postings(missing))
-    except Exception as error:  # the run goes on without this batch
+    except Exception as error:  # noqa: BLE001 - the run goes on without this batch and reports it
         return {
             "batch_results": [
                 {"batch_number": number, "analyses": [], "error": str(error)[:300], "retried": 0, "missing": 0}
@@ -581,8 +598,8 @@ async def merge_batch_results(state: dict) -> dict:
     """Merge all batches (collected by the batch_results reducer) and compute, in Python:
     skill counts, work-mode and seniority shares, requested matches, and the pay stats
     (Adzuna pay plus pay written in the posting text, when its quote checks out)."""
-    analyses = {}
-    notes = []
+    analyses: dict[str, dict] = {}
+    notes: list[str] = []
     for batch in sorted(state.get("batch_results", []), key=lambda batch: batch["batch_number"]):
         if batch["error"]:
             notes.append(f"Batch {batch['batch_number']} could not be analysed and was skipped: {batch['error']}")
@@ -621,7 +638,8 @@ async def merge_batch_results(state: dict) -> dict:
     )
     if pay["duplicates_collapsed"]:
         notes.append(
-            f"Pay: {count_of(pay['duplicates_collapsed'], 'repeated salary', 'repeated salaries')} (same employer, with the "
+            f"Pay: {count_of(pay['duplicates_collapsed'], 'repeated salary', 'repeated salaries')} (same employer, "
+            "with the "
             f"same title or pay range) {pick_verb(pay['duplicates_collapsed'], 'was', 'were')} collapsed, leaving "
             f"{count_of(pay['disclosed'], 'salary', 'salaries')} for the band and spread."
         )
@@ -648,7 +666,7 @@ async def group_skill_names(skills_per_posting: list[list[str]]) -> tuple[dict[s
     synonyms, and Python checks its groups. Returns (matching key -> display name, notes)."""
     by_key = names_by_key(skills_per_posting)  # e.g. "nodejs" -> "Node.js"
     names = sorted(by_key.values())
-    notes = []
+    notes: list[str] = []
     if len(names) < 2:
         return by_key, notes
     try:
@@ -656,7 +674,7 @@ async def group_skill_names(skills_per_posting: list[list[str]]) -> tuple[dict[s
         result: SkillGroups = await model.ainvoke(
             [SystemMessage(prompts.GROUP_SKILLS), HumanMessage(json.dumps(names, ensure_ascii=False))]
         )
-    except Exception as error:
+    except Exception as error:  # noqa: BLE001 - grouping is optional; spelling matches still work
         notes.append(
             f"Skill grouping by the model failed, so only spelling-based matching was used: {str(error)[:200]}"
         )

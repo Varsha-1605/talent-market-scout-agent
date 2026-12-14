@@ -62,7 +62,8 @@ def choose_salary_band(pay: dict | None) -> dict:
     Adzuna's market-wide histogram is never used here. Returns the band, its confidence and,
     for thin data, a note for the run notes.
     """
-    disclosed = (pay or {}).get("disclosed", 0)
+    pay = pay or {}
+    disclosed = pay.get("disclosed", 0)
     if not disclosed:
         return {
             "available": False,

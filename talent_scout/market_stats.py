@@ -2,7 +2,8 @@
 
 import statistics
 from collections import Counter
-from datetime import datetime, timezone
+from datetime import UTC, datetime
+from typing import Any
 
 from talent_scout.brief_rules import MIN_PAY_POSTINGS_FOR_BAND
 from talent_scout.postings import employer_key
@@ -12,7 +13,7 @@ USED_STATUSES = ("annual", "hourly_converted", "monthly_converted")
 
 def keep_one_salary_per_key(salaries: list[dict], key_of) -> list[dict]:
     """One salary for each key, taking the middle one where they differ. A salary whose key is None is kept."""
-    groups = {}
+    groups: dict[object, list[dict]] = {}
     for number, salary in enumerate(salaries):
         key = key_of(salary)
         groups.setdefault(number if key is None else key, []).append(salary)
@@ -43,7 +44,7 @@ def compute_salary_stats(salaries: list[dict]) -> dict:
     with_pay = [salary for salary in salaries if salary["status"] in USED_STATUSES]
     used = collapse_repeats(with_pay)
     amounts = sorted(salary["annual"] for salary in used)
-    stats = {
+    stats: dict[str, Any] = {
         "postings": len(salaries),
         "disclosed": len(amounts),
         "disclosed_postings": len(with_pay),
@@ -80,15 +81,15 @@ def compute_salary_stats(salaries: list[dict]) -> dict:
 def posting_age_days(created: str, now: datetime) -> float | None:
     """Days since Adzuna's created date (ISO text), or None if it is missing or unreadable."""
     try:
-        posted = datetime.fromisoformat(created.replace("Z", "+00:00"))
-    except (AttributeError, ValueError):
+        posted = datetime.fromisoformat(created)
+    except (TypeError, ValueError):
         return None
     return max((now - posted).total_seconds() / 86400, 0.0)
 
 
 def compute_recency(postings: list[dict], now: datetime | None = None) -> dict:
     """How recent the postings are: counts and shares in the last 7 and 30 days, and the median age."""
-    now = now or datetime.now(timezone.utc)
+    now = now or datetime.now(UTC)
     ages = [
         age for age in (posting_age_days(posting.get("created", ""), now) for posting in postings) if age is not None
     ]
@@ -111,15 +112,15 @@ MAX_EMPLOYERS_LISTED = 10
 def top_employers(postings: list[dict], limit: int = MAX_EMPLOYERS_LISTED) -> list[dict]:
     """Employers with the most postings. Name variants are counted together and shown in their
     most common spelling; blank names are skipped."""
-    counts = Counter()
-    spellings = Counter()
+    counts: Counter[str] = Counter()
+    spellings: Counter[str] = Counter()
     for posting in postings:
         name = posting.get("company", "").strip()
         if not name:
             continue
         counts[employer_key(name)] += 1
         spellings[name] += 1
-    display_name = {}
+    display_name: dict[str, str] = {}
     for name, _ in spellings.most_common():
         display_name.setdefault(employer_key(name), name)
     return [{"company": display_name[key], "postings": count} for key, count in counts.most_common(limit)]

@@ -9,6 +9,7 @@ Examples:
 """
 
 import argparse
+import io
 import json
 import sys
 import uuid
@@ -81,7 +82,7 @@ def read_edits() -> dict | None:
     """Read key=value lines until a blank line. Returns None if the user types 'cancel'."""
     print("Press Enter to approve, or type edits one per line as key=value, then a blank line.")
     print("  e.g. days=60   titles=Data Analyst;BI Analyst   (type 'cancel' to stop the run)")
-    edits = {}
+    edits: dict[str, str] = {}
     while True:
         line = input("  > ").strip()
         if not line:
@@ -135,6 +136,7 @@ async def main() -> None:
 
 
 async def run(args: argparse.Namespace, graph, store) -> None:
+    next_input: dict | Command | None
     if args.thread_id:
         thread_id = args.thread_id
         next_input = None  # resume from the saved checkpoint
@@ -168,7 +170,8 @@ async def run(args: argparse.Namespace, graph, store) -> None:
         for question, answer in zip(state["clarifying_questions"], state["clarifying_answers"]):
             print(f"Q: {question}\nA: {answer or '(no answer)'}")
         print(
-            f"Resolved: {state['role']} | {state['location']} | {state['country_code']} | seniority: {state.get('seniority')}"
+            f"Resolved: {state['role']} | {state['location']} | {state['country_code']} | seniority: "
+            f"{state.get('seniority')}"
         )
     print("\n--- Run notes ---")
     for note in state.get("notes", []):
@@ -185,12 +188,14 @@ async def run(args: argparse.Namespace, graph, store) -> None:
     (folder / "brief.md").write_text(write_brief_markdown(brief), encoding="utf-8")
     (folder / "questions.md").write_text(write_questions_markdown(state), encoding="utf-8")
     print(
-        f"\nOutlook: {brief['outlook']['label']} | insights: {len(brief['insights'])} | processing time: {brief['processing_time_seconds']} s"
+        f"\nOutlook: {brief['outlook']['label']} | insights: {len(brief['insights'])} | processing time: "
+        f"{brief['processing_time_seconds']} s"
     )
     print(f"Brief written to {folder}: brief.json, brief.md, questions.md")
 
 
 if __name__ == "__main__":
     # Notes use "→" and "₹"; piped or redirected output on Windows would otherwise fail to encode them.
-    sys.stdout.reconfigure(encoding="utf-8")
+    if isinstance(sys.stdout, io.TextIOWrapper):
+        sys.stdout.reconfigure(encoding="utf-8")
     run_with_database_event_loop(main())

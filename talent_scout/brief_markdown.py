@@ -55,15 +55,18 @@ def recommendations_markdown(recommendations: dict) -> list[str]:
         lines.append(
             f"**{format_money(band['low'], currency)} – {format_money(band['high'], currency)}** a year "
             f"(middle 50%; median {format_money(band['median'], currency)}), from "
-            f"{count_of(band['disclosed'], 'disclosed salary', 'disclosed salaries')} (each employer's repeats counted once). "
+            f"{count_of(band['disclosed'], 'disclosed salary', 'disclosed salaries')} (each employer's repeats counted "
+            "once). "
             f"*Confidence: {band['confidence']}*"
         )
         if band["status"] == "indicative":
             lines += [
                 "",
-                f"> Indicative only, not a recommendation: only "
-                f"{count_of(band['disclosed'], 'disclosed salary', 'disclosed salaries')}, and a recommended "
-                f"band needs {MIN_PAY_POSTINGS_FOR_SPREAD}.",
+                (
+                    f"> Indicative only, not a recommendation: only "
+                    f"{count_of(band['disclosed'], 'disclosed salary', 'disclosed salaries')}, and a recommended "
+                    f"band needs {MIN_PAY_POSTINGS_FOR_SPREAD}."
+                ),
             ]
         if band["caveat"]:
             lines += ["", f"> {band['caveat']}"]
@@ -76,9 +79,11 @@ def recommendations_markdown(recommendations: dict) -> list[str]:
         ]
         lines += [
             "",
-            f"*Confidence: {skills['confidence']} · based on the {format_count(skills['postings_naming_skills'])} "
-            f"of {count_of(skills['out_of'], 'posting')} that "
-            f"{'names' if 1 in (skills['postings_naming_skills'], skills['out_of']) else 'name'} a concrete skill*",
+            (
+                f"*Confidence: {skills['confidence']} · based on the {format_count(skills['postings_naming_skills'])} "
+                f"of {count_of(skills['out_of'], 'posting')} that "
+                f"{'names' if 1 in (skills['postings_naming_skills'], skills['out_of']) else 'name'} a concrete skill*"
+            ),
         ]
     elif skills["skills"]:
         mentions = ", ".join(f"{s['skill']} ({count_of(s['postings'], 'posting')})" for s in skills["skills"])
@@ -100,8 +105,10 @@ def write_brief_markdown(brief: dict) -> str:
     lines = [
         f"# Talent market brief: {brief['role']}, {brief['requested_location']}",
         "",
-        f"**Data covers:** {brief['data_area']} · **Postings analysed:** {format_count(fetched['count'])} · "
-        f"**Pay:** annual, in {currency} · **Generated:** {brief['generated_at']}",
+        (
+            f"**Data covers:** {brief['data_area']} · **Postings analysed:** {format_count(fetched['count'])} · "
+            f"**Pay:** annual, in {currency} · **Generated:** {brief['generated_at']}"
+        ),
     ]
     if brief["few_postings_note"]:
         lines += ["", f"> **Note:** {brief['few_postings_note']}"]
@@ -138,8 +145,10 @@ def write_brief_markdown(brief: dict) -> str:
         "",
         "## Market-wide context (Adzuna)",
         "",
-        "*Adzuna's own counts and salary data for the whole market, including its salary estimates. "
-        "Context only: the salary figures above come from the postings we analysed.*",
+        (
+            "*Adzuna's own counts and salary data for the whole market, including its salary estimates. "
+            "Context only: the salary figures above come from the postings we analysed.*"
+        ),
         "",
     ]
     if market.get("market_size") is not None:
@@ -164,7 +173,8 @@ def write_brief_markdown(brief: dict) -> str:
         )
     pay = fetched["pay"]
     lines.append(
-        f"- Show pay: {format_count(pay['disclosed_postings'])} of {format_count(pay['postings'])} ({format_percent(pay['disclosure_share'])})"
+        f"- Show pay: {format_count(pay['disclosed_postings'])} of {format_count(pay['postings'])} "
+        f"({format_percent(pay['disclosure_share'])})"
     )
     for label, shares in (("Work mode", fetched.get("work_mode")), ("Seniority", fetched.get("seniority"))):
         if shares:
@@ -222,7 +232,8 @@ def method_markdown(method: dict, currency_source: str, currency: str) -> list[s
         )
     )
     lines.append(
-        f"- **Postings analysed:** {format_count(method['postings_analysed'])}, after removing duplicates and off-title postings; "
+        f"- **Postings analysed:** {format_count(method['postings_analysed'])}, after removing duplicates and "
+        "off-title postings; "
         f"{count_of(method['repeated_ads_collapsed'], 'repeated ad')} from the same employer collapsed"
     )
     sources = method["pay_sources"]
@@ -230,7 +241,8 @@ def method_markdown(method: dict, currency_source: str, currency: str) -> list[s
         f"- **Pay sources:** {format_count(sources['adzuna_salary_fields'])} from the ads' salary fields, "
         f"{format_count(sources['ad_text'])} written in the ad text (each quote checked word for word); "
         f"{format_count(sources['adzuna_estimates_left_out'])} Adzuna estimates left out; "
-        f"{format_count(sources['duplicates_collapsed'])} repeated salaries (same employer, with the same title or pay range) counted once. "
+        f"{format_count(sources['duplicates_collapsed'])} repeated salaries (same employer, with the same title or pay "
+        "range) counted once. "
         f"Pay is shown in {currency} ({currency_source})."
     )
     cache = (
@@ -239,7 +251,8 @@ def method_markdown(method: dict, currency_source: str, currency: str) -> list[s
         else "fresh Adzuna data, no cache"
     )
     lines.append(
-        f"- **Processing time:** {method['processing_time_seconds']} seconds, not counting your answers and approval ({cache})"
+        f"- **Processing time:** {method['processing_time_seconds']} seconds, not counting your answers and approval "
+        f"({cache})"
     )
     lines.append("- The full technical log is in brief.json.")
     return lines

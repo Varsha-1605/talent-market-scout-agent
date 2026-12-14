@@ -1,7 +1,7 @@
 """Daily limits on started runs, per IP and in total, counted in the Store. They protect the API budget."""
 
 import asyncio
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from langgraph.store.base import BaseStore
 
@@ -17,7 +17,7 @@ class RunLimiter:
 
     async def count_run(self, ip: str) -> str | None:
         """Count one new run. Returns None if allowed, else why not (and counts nothing)."""
-        namespace = ("rate_limits", datetime.now(timezone.utc).date().isoformat())
+        namespace = ("rate_limits", datetime.now(UTC).date().isoformat())
         async with self.lock:
             total = await self.runs_so_far(namespace, "total")
             from_ip = await self.runs_so_far(namespace, f"ip:{ip}")

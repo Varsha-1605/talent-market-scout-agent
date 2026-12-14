@@ -4,6 +4,7 @@ import asyncio
 import time
 from contextlib import asynccontextmanager
 from functools import partial
+from itertools import pairwise
 
 from fastapi.testclient import TestClient
 from langgraph.checkpoint.memory import MemorySaver
@@ -56,7 +57,7 @@ def fake_graph(checkpointer, store):
     for node in nodes:
         graph.add_node(node.__name__, node)
     names = [START] + [node.__name__ for node in nodes] + [END]
-    for before, after in zip(names, names[1:]):
+    for before, after in pairwise(names):
         graph.add_edge(before, after)
     return graph.compile(checkpointer=checkpointer, store=store)
 

@@ -91,7 +91,8 @@ def create_app(storage=open_storage, make_graph=build_graph, make_limiter=RunLim
         if not location:
             raise HTTPException(422, "Give a location, or save a default location in your preferences.")
         hiring_request = HiringRequest(**(body.model_dump() | {"location": location}))
-        refusal = await app.state.limiter.count_run(request.client.host)
+        client_ip = request.client.host if request.client else "unknown"
+        refusal = await app.state.limiter.count_run(client_ip)
         if refusal:
             raise HTTPException(429, refusal)
         thread_id = str(uuid.uuid4())

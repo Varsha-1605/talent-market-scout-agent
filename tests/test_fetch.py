@@ -99,7 +99,7 @@ class FakeSearch:
 
     def __init__(self, reports: dict):
         self.reports = reports
-        self.calls = []
+        self.calls: list[dict] = []
 
     async def ainvoke(self, args: dict) -> dict:
         self.calls.append(args)
