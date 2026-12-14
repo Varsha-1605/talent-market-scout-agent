@@ -103,8 +103,8 @@ You need:
 - a free [Adzuna app id and key](https://developer.adzuna.com/)
 
 ```bash
-git clone <repository-url>
-cd <repository-folder>
+git clone https://github.com/Varsha-1605/talent-market-scout-agent
+cd talent-market-scout-agent
 uv sync
 cp .env.example .env      # Windows PowerShell: Copy-Item .env.example .env
 ```
