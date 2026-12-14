@@ -36,14 +36,17 @@ def cache_path(path: str, params: dict) -> Path:
 
 
 def read_cache(path: str, params: dict) -> dict | None:
-    """The saved response if it is younger than 24 hours, else None."""
+    """The saved response if it is younger than 24 hours, else None (also when the file is damaged)."""
     file = cache_path(path, params)
     if not file.exists():
         return None
-    saved = json.loads(file.read_text(encoding="utf-8"))
-    if time.time() - saved["saved_at"] > CACHE_MAX_AGE_SECONDS:
+    try:
+        saved = json.loads(file.read_text(encoding="utf-8"))
+        if time.time() - saved["saved_at"] > CACHE_MAX_AGE_SECONDS:
+            return None
+        return saved["data"]
+    except (ValueError, KeyError, TypeError):
         return None
-    return saved["data"]
 
 
 def write_cache(path: str, params: dict, data: dict) -> None:
@@ -76,7 +79,8 @@ async def adzuna_get(path: str, params: dict, use_cache: bool, client: httpx.Asy
                 data = response.json()
                 write_cache(path, params, data)
                 return data, False, retries
-            except (RetryableError, httpx.TimeoutException, httpx.TransportError) as error:
+            # ValueError: the reply was not JSON, e.g. an error page sent with HTTP 200.
+            except (RetryableError, httpx.RequestError, ValueError) as error:
                 if attempt == MAX_ATTEMPTS:
                     raise AdzunaError(f"Adzuna failed after {MAX_ATTEMPTS} attempts for {path}: {error}") from error
                 retries += 1

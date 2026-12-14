@@ -183,3 +183,28 @@ async def test_a_failed_salary_histogram_is_reported_not_raised(monkeypatch):
     )
     report = await fetch_salary_histogram("Data Analyst", "", "us", use_cache=False)
     assert report["histogram"] is None and report["calls"] == 1 and "401" in report["errors"][0]
+
+
+async def test_a_reply_that_is_not_json_is_retried_then_reported():
+    attempts = []
+
+    def handler(request):
+        attempts.append(request)
+        return httpx.Response(200, text="<html>Service unavailable</html>")
+
+    async with client_with(handler) as client:
+        with pytest.raises(AdzunaError, match="after 3 attempts"):
+            await adzuna_get("in/search/1", {"what": "x"}, False, client)
+    assert len(attempts) == 3
+
+
+@pytest.mark.parametrize("content", ["not json", '{"data": {}}', "[]"])
+async def test_a_damaged_cache_file_is_fetched_again(content):
+    params = {"what": "Data Analyst"}
+    adzuna_client.CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    adzuna_client.cache_path("in/search/1", params).write_text(content, encoding="utf-8")
+
+    async with client_with(lambda request: httpx.Response(200, json={"count": 2, "results": []})) as client:
+        data, from_cache, _ = await adzuna_get("in/search/1", params, True, client)
+
+    assert data["count"] == 2 and not from_cache
