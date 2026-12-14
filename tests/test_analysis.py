@@ -32,7 +32,6 @@ def test_send_batches_makes_one_send_per_50_postings():
 SKILLS_PER_POSTING = [["Postgres", "postgresql", "PostgreSQL", "SQL"], ["PostgreSQL", "Node JS"], ["Python", "node.js"]]
 
 
-# A fixed SkillGroups result, as the model would return it (no model call in these tests).
 def members(*pairs: tuple[str, str]) -> list[dict]:
     return [{"name": name, "relation": relation} for name, relation in pairs]
 
@@ -129,7 +128,7 @@ def test_name_in_two_groups_stays_separate():
         {"display_name": "Postgres SQL", "members": members(("Postgres", "full_name"))},
     ]
     display_for, problems = check_skill_groups(names, groups)
-    assert display_for["Postgres"] == "Postgres"  # stays its own skill
+    assert display_for["Postgres"] == "Postgres"
     assert any("two groups" in problem for problem in problems)
 
 

@@ -1,7 +1,6 @@
 from talent_scout.text_formatting import count_of
 
 # The thresholds are judgement calls, not calibrated against hiring outcomes.
-# Confidence tags: how many postings stand behind an insight.
 HIGH_CONFIDENCE_MIN_POSTINGS = 50
 MEDIUM_CONFIDENCE_MIN_POSTINGS = 15
 
@@ -9,7 +8,6 @@ MEDIUM_CONFIDENCE_MIN_POSTINGS = 15
 WIDE_PAY_SPREAD = 0.50  # also an outlook signal
 MIN_SKILL_SHARE_FOR_HIGH = 0.20
 
-# Outlook signals.
 DEMAND_WINDOW_DAYS = 30  # the demand thresholds are set for open jobs posted in this many days
 HIGH_DEMAND_MARKET_SIZE = 1000
 LOW_DEMAND_MARKET_SIZE = 150

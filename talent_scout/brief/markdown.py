@@ -201,7 +201,7 @@ def write_brief_markdown(brief: dict) -> str:
     lines += [f"- {limit}" for limit in brief["data_limits"]]
 
     rate = brief["exchange_rate"]
-    if rate["source"] != "same currency":  # only shown when a conversion happened
+    if rate["source"] != "same currency":
         lines += [
             "",
             "## Exchange rate",

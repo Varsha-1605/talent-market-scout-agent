@@ -15,7 +15,7 @@ class HiringRequest(BaseModel):
     seniority: str | None = None
     work_mode: WorkMode | None = None
     currency: Currency | None = None
-    use_cache: bool = USE_CACHE  # default from .env; the web page has a checkbox
+    use_cache: bool = USE_CACHE
 
 
 # Models the LLM fills in have no default values: OpenAI strict structured output requires every
@@ -175,7 +175,7 @@ class Insight(BaseModel):
 class JobTitleRecommendation(BaseModel):
     available: bool
     title: str | None
-    postings: int  # postings whose title matches it
+    postings: int
     out_of: int  # postings analysed
     confidence: Confidence | None
     note: str | None
@@ -192,7 +192,7 @@ class SalaryBandRecommendation(BaseModel):
     currency: str
     disclosed: int  # disclosed salaries, each employer's repeats counted once
     confidence: Confidence | None
-    note: str | None  # thin-data note
+    note: str | None
     caveat: str | None  # e.g. most postings are a different seniority than requested
 
 
@@ -249,7 +249,7 @@ class MarketBrief(BaseModel):
     requested_location: str
     data_area: str
     data_area_note: str | None
-    few_postings_note: str | None  # set when the run went on with too few postings
+    few_postings_note: str | None
     generated_at: str
     currency: str
     currency_source: str

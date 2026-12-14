@@ -8,7 +8,7 @@ from langgraph.types import Command
 logger = logging.getLogger(__name__)
 
 PAUSE_STATUSES = {"questions": "waiting_for_answers", "plan": "waiting_for_plan"}
-FINISHED_RUN_KEPT_SECONDS = 24 * 60 * 60  # then a finished run is dropped from this server's memory
+FINISHED_RUN_KEPT_SECONDS = 24 * 60 * 60
 INTERRUPTED_MESSAGE = "This run was interrupted mid-step; please start a new run."
 
 
@@ -26,7 +26,7 @@ class BackgroundRuns:
         self.tasks: dict[str, asyncio.Task] = {}
         self.steps_done: dict[str, list[str]] = {}
         self.errors: dict[str, str] = {}
-        self.finished_at: dict[str, float] = {}  # time.monotonic() when a run ended, in success or failure
+        self.finished_at: dict[str, float] = {}
         self.lock = asyncio.Lock()  # so one pause can't be answered twice
 
     def start(self, thread_id: str, graph_input: dict | Command) -> None:
@@ -97,7 +97,7 @@ class BackgroundRuns:
             return report | {"status": "error", "error": self.errors[thread_id]}
         if snapshot.interrupts:
             pause = snapshot.interrupts[0].value
-            shown = {key: value for key, value in pause.items() if key != "kind"}  # "questions" or "plan"
+            shown = {key: value for key, value in pause.items() if key != "kind"}
             return report | {"status": PAUSE_STATUSES[pause["kind"]]} | shown
         if snapshot.next:  # steps left, no pause and no task: the server stopped in the middle of one
             return report | {"status": "interrupted", "error": INTERRUPTED_MESSAGE}

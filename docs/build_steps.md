@@ -79,17 +79,17 @@ Adzuna shows demand (job postings), not talent supply, so the outlook is based o
   - `route_after_check`: clear → `plan_search`, unclear → `ask_clarifying_questions` (even if the guessed country is unsupported), clear but unsupported country → `finish_with_error`
   - `route_after_clarify`: supported → `plan_search`, unsupported → `finish_with_error`
   - The error message lists the supported countries.
-- **`talent_scout/run_agent_cli.py`:** an async CLI. It takes `"role, location"` or `--role/--location`, prints the questions, reads the answers and resumes with `Command(resume=...)`.
+- **`run_agent_cli.py`:** an async CLI. It takes `"role, location"` or `--role/--location`, prints the questions, reads the answers and resumes with `Command(resume=...)`.
 
 **Expected:**
 - [x] `uv sync` works, and `uv run pytest` passes this step's unit tests
-- [x] `uv run talent-scout "Data Analyst, Bangalore"` skips the clarifying pause, prints the plan, and fetches at least 1 real posting
-- [x] `uv run talent-scout "Engineer, Texas"` pauses with 1–3 questions, and resumes on the same `thread_id` with the answers in state
+- [x] `uv run run_agent_cli.py "Data Analyst, Bangalore"` skips the clarifying pause, prints the plan, and fetches at least 1 real posting
+- [x] `uv run run_agent_cli.py "Engineer, Texas"` pauses with 1–3 questions, and resumes on the same `thread_id` with the answers in state
 - [x] The model's tool call arguments (what, where, country) are printed and come from the model, not hard-coded
 - [x] Unit test: `route_after_check` returns the right node for a clear request, an unclear one and an unsupported country
 - [x] Unit test: `RequestCheck` rejects 0 questions and more than 3 questions
 - [x] **Vague answer test:** "Engineer, Texas" answered with "any" or "not sure" resumes with a sensible default (for example software engineer, whole state). The default is recorded in `assumptions`, and the run continues to the plan.
-- [x] **Unsupported country test:** `uv run talent-scout "Nurse, Dhaka"` ends with a clear message listing the supported countries, with no crash and no Adzuna call
+- [x] **Unsupported country test:** `uv run run_agent_cli.py "Nurse, Dhaka"` ends with a clear message listing the supported countries, with no crash and no Adzuna call
 - [x] Unit test: `is_supported_country()` accepts "in", "us" and "gb" and rejects "bd"
 - [x] `.env` is never read by me and isn't tracked by git
 
@@ -342,7 +342,7 @@ Added while building: `parse_pay_quote()` skips numbers followed by "years" or "
 **Expected:**
 - [x] With `DATABASE_URL`: the tables are created, and the startup message says "Postgres mode"
 - [x] Without it: a warning is printed, and a full run still works in memory mode (small Bangalore run, target 50)
-- [x] **Restart test:** start "Engineer, Texas", stop the CLI at the clarifying pause, then run `uv run talent-scout --thread-id <id>`. It resumes at the same pause.
+- [x] **Restart test:** start "Engineer, Texas", stop the CLI at the clarifying pause, then run `uv run run_agent_cli.py --thread-id <id>`. It resumes at the same pause.
 - [x] **Preference test:** `--save-currency USD`, then a new "Data Analyst, Bangalore" run. The brief is in USD, with the currency source "saved preference".
 - [x] Unit tests (in-memory store): save, merge and remove preferences, per user; a saved seniority fills a missing one but never overrides the request; currency order is request, then saved preference, then country default
 
@@ -367,7 +367,7 @@ Added while building: `parse_pay_quote()` skips numbers followed by "years" or "
 - With 1–2 disclosing postings, their advertised pay ranges are shown instead of a percentile band.
 
 **Expected:**
-- [x] Unit tests in `tests/test_fixes.py` pass, with all earlier tests
+- [x] Unit tests for these fixes pass, with all earlier tests (now in `tests/`: `test_brief_facts.py`, `test_brief_rules.py`, `test_fetch.py`, `test_market_stats.py`, `test_request.py`, `test_run_agent.py`, `test_write_brief.py`)
 - [x] Live: a niche request ("Nurse, Shimla") says in `brief.md` that there were too few postings
 - [x] Live: "Accountant, Georgia" asks a question instead of stopping with an error
 
@@ -393,7 +393,7 @@ Added while building: `parse_pay_quote()` skips numbers followed by "years" or "
 - **Background runs:** each run is an asyncio task using `astream(stream_mode="updates")`, which records the current step and the steps done.
 - **Status:** worked out from the task and from `aget_state()`, so pauses are found after a restart.
 - **Rate limits:** per IP per day and in total per day, counted in the Store. Only starting a run counts.
-- **`talent_scout/web/server.py`.**
+- **`run_server.py`.**
 
 **Expected:**
 - [x] API tests (memory mode, with a fake graph): start, then status, then answers, then plan, then done; the downloads return JSON and Markdown
@@ -445,7 +445,7 @@ Added while building: `parse_pay_quote()` skips numbers followed by "years" or "
 - The web page shows the salary histogram; plan edits are in plain words.
 
 **Expected:**
-- [x] Unit tests in `tests/test_review_fixes.py` pass, with all earlier tests
+- [x] Unit tests for these fixes pass, with all earlier tests (now in `tests/`: `test_brief_facts.py`, `test_brief_rules.py`, `test_market_stats.py`, `test_plan_edits.py`, `test_postings.py`, `test_write_brief.py`)
 - [ ] Live: Software Engineer, Bangalore and Engineer, Texas (target 50, 30 days) reviewed by the user
 
 **Summary:**
@@ -525,7 +525,7 @@ Added while building: `parse_pay_quote()` skips numbers followed by "years" or "
 ## Step 13: Deploy on AWS EC2
 
 **Task:**
-- `Dockerfile` (python:3.13-slim plus uv; `uv sync --frozen`; runs `talent-scout-web` on port 8000) and `.dockerignore` (`.env`, `data/`, `output/`).
+- `Dockerfile` (python:3.13-slim plus uv; `uv sync --frozen`; runs `run_server.py` on port 8000) and `.dockerignore` (`.env`, `data/`, `output/`).
 - README section: launch an EC2 instance, install Docker, `docker run` with secrets from environment variables (`--env-file` stored on the server only), open the port, and update the app.
 - **Deploy:** I guide you step by step while you run the app on your EC2 instance.
 

@@ -25,7 +25,6 @@ let rejectedEdits = [];
 
 const byId = (id) => document.getElementById(id);
 
-// Small helper to build elements: element("p", {class: "note"}, "text", childElement)
 function element(tag, attributes = {}, ...children) {
   const node = document.createElement(tag);
   for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, value);
@@ -74,8 +73,6 @@ function forgetRun() {
   localStorage.removeItem("thread_id");
   clearTimeout(pollTimer);
 }
-
-// ---------- following a run ----------
 
 async function follow() {
   clearTimeout(pollTimer);
@@ -129,7 +126,6 @@ function showProgress(report) {
   byId("progress").hidden = false;
 }
 
-// Send the reply to a pause, then keep following the run.
 async function sendReply(path, body, form) {
   const buttons = form.querySelectorAll("button");
   buttons.forEach((button) => (button.disabled = true));
@@ -143,8 +139,6 @@ async function sendReply(path, body, form) {
     buttons.forEach((button) => (button.disabled = false));
   }
 }
-
-// ---------- pause 1: questions ----------
 
 function showQuestions(threadId, questions) {
   const inputs = questions.map(() => element("input", { maxlength: "500" }));
@@ -165,8 +159,6 @@ function showQuestions(threadId, questions) {
   );
   byId("pause").hidden = false;
 }
-
-// ---------- pause 2: the search plan ----------
 
 function showPlan(threadId, plan) {
   const fields = [
@@ -208,8 +200,6 @@ function showPlan(threadId, plan) {
   byId("pause").hidden = false;
 }
 
-// ---------- the brief ----------
-
 function marketParts(market) {
   const count = market.market_size === null
     ? "Adzuna gave no market-wide count."
@@ -239,7 +229,6 @@ function table(headings, rows) {
   return element("div", { class: "table-scroll" }, element("table", {}, head, ...body));
 }
 
-// An insight or action point with its confidence badge and the number of postings behind it.
 function evidence(entry) {
   const sources = (entry.sources || []).map((source) => SOURCE_NAMES[source]).join(" + ");
   const behind = `${entry.postings.toLocaleString("en-US")} ${entry.basis}${sources ? ` · ${sources}` : ""}`;
@@ -340,8 +329,6 @@ async function showBrief(threadId) {
   );
   byId("brief").hidden = false;
 }
-
-// ---------- the two forms at the top ----------
 
 byId("start-form").addEventListener("submit", async (event) => {
   event.preventDefault();

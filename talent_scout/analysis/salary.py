@@ -48,7 +48,6 @@ PERIOD_CUTOFFS = {
 
 PERIOD_FACTORS = {"year": 1, "month": MONTHS_PER_YEAR, "hour": HOURS_PER_YEAR}
 
-# Words in a pay quote that give its unit, period or currency.
 UNIT_MULTIPLIERS = {
     "k": 1_000,
     "l": 100_000,

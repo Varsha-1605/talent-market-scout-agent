@@ -253,7 +253,6 @@ def keep_insights(
         elif used[0]["id"] in used_by_action_points:
             notes.append(f"Dropped an insight that repeats an action point's fact: {insight.text}")
         elif used[0]["topic"] in VERBATIM_TOPICS:
-            # the fact's exact sentence, never a paraphrase
             insights.append(add_evidence(used[0]["statement"], [used[0]]))
         else:
             text = insight.text

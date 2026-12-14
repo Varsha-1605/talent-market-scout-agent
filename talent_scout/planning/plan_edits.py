@@ -3,7 +3,6 @@ from pydantic import ValidationError
 from talent_scout.models import SearchPlan
 from talent_scout.settings import is_supported_country
 
-# Short names the user may type -> the SearchPlan field they change.
 EDIT_KEYS = {
     "titles": "title_variants",
     "title_variants": "title_variants",

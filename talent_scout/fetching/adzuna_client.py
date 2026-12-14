@@ -9,8 +9,8 @@ import httpx
 from talent_scout.settings import ADZUNA_APP_ID, ADZUNA_APP_KEY, ADZUNA_BASE_URL
 
 TIMEOUT_SECONDS = 15
-MAX_ATTEMPTS = 3  # first try + 2 retries
-BACKOFF_SECONDS = 1.0  # waits 1s, then 2s between attempts
+MAX_ATTEMPTS = 3
+BACKOFF_SECONDS = 1.0
 CACHE_DIR = Path("data/adzuna_cache")
 CACHE_MAX_AGE_SECONDS = 24 * 60 * 60
 

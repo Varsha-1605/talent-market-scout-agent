@@ -128,7 +128,7 @@ def add_up_search_reports(reports: list[dict | BaseException]) -> dict:
         totals["postings"].extend(report["postings"])
         if report["count"] is not None:
             totals["counts_by_title"][report["what"].strip().casefold()] = report["count"]
-    totals["errors"] = list(dict.fromkeys(totals["errors"]))  # the same error from several calls is listed once
+    totals["errors"] = list(dict.fromkeys(totals["errors"]))
     return totals
 
 
@@ -238,7 +238,7 @@ async def fetch_postings(state: dict) -> dict:
     return update | {"notes": notes + last_fetch_notes(state | update)}
 
 
-MIN_RELEVANT_POSTINGS = 30  # fewer than this after a fetch -> broaden the search
+MIN_RELEVANT_POSTINGS = 30
 MAX_BROADEN_ATTEMPTS = 2
 
 

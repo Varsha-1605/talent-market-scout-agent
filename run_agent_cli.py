@@ -149,7 +149,7 @@ async def run(args: argparse.Namespace, graph, store) -> None:
         try:
             next_input = answer_pause(snapshot.interrupts[0].value)
         except (EOFError, KeyboardInterrupt):
-            print(f"\nPaused. Resume later with: uv run talent-scout --thread-id {thread_id}")
+            print(f"\nPaused. Resume later with: uv run run_agent_cli.py --thread-id {thread_id}")
             return
 
     if snapshot.next:  # steps left but no pause: the program stopped in the middle of one

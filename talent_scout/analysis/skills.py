@@ -147,7 +147,6 @@ def count_shares(values: list[str]) -> dict:
     }
 
 
-# Words in the user's seniority answer (e.g. "mid-level") -> the level the analysis uses.
 SENIORITY_WORDS = {
     "entry": ("entry", "junior", "graduate", "fresher", "intern", "trainee"),
     "senior": ("senior", "lead", "principal"),

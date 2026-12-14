@@ -71,7 +71,7 @@ def test_pay_counts_one_salary_per_employer_and_title():
         salary(120_000, "attainx", "data engineer"),
         salary(140_000, "", "software engineer"),
         salary(140_000, "", "software engineer"),
-    ]  # no employer name
+    ]
     stats = compute_salary_stats(repeated + others + [{"status": "missing", "annual": None}])
     assert (stats["disclosed"], stats["disclosed_postings"], stats["duplicates_collapsed"]) == (5, 14, 9)
     assert stats["median"] == 140_000
@@ -128,7 +128,7 @@ def network_down(request):
 
 
 async def test_rate_falls_back_to_fixed_table_when_frankfurter_fails(monkeypatch, tmp_path):
-    monkeypatch.setattr(exchange_rates, "RATES_CACHE_DIR", tmp_path)  # empty cache
+    monkeypatch.setattr(exchange_rates, "RATES_CACHE_DIR", tmp_path)
     monkeypatch.setattr(
         exchange_rates.httpx,
         "AsyncClient",

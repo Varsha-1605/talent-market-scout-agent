@@ -1,6 +1,5 @@
 import re
 
-# Words that do not make a title more specific; ignored when matching titles.
 FILLER_WORDS = {"and", "or", "of", "the", "a", "an", "in", "for", "to", "with", "at", "&", "-", "/"}
 
 

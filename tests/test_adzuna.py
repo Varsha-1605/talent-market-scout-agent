@@ -89,7 +89,7 @@ async def test_cache_hit_skips_http_and_old_entry_is_fetched_again():
 
     params = {"what": "Data Analyst"}
     async with client_with(handler) as client:
-        await adzuna_get("in/search/1", params, True, client)  # fills the cache
+        await adzuna_get("in/search/1", params, True, client)
         data, from_cache, _ = await adzuna_get("in/search/1", params, True, client)
         assert from_cache and data["count"] == 7 and len(hits) == 1
 

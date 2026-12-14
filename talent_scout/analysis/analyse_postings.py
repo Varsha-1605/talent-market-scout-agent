@@ -273,7 +273,7 @@ async def merge_batch_results(state: dict) -> dict:
 
 async def group_skill_names(skills_per_posting: list[list[str]]) -> tuple[dict[str, str], list[str]]:
     """Choose one display name per skill, checking the model's synonym groups."""
-    by_key = names_by_key(skills_per_posting)  # e.g. "nodejs" -> "Node.js"
+    by_key = names_by_key(skills_per_posting)
     names = sorted(by_key.values())
     notes: list[str] = []
     if len(names) < 2:

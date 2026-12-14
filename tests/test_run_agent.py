@@ -4,7 +4,7 @@ import pytest
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.graph import END, START, StateGraph
 
-from talent_scout import run_agent_cli
+import run_agent_cli
 from talent_scout.state import AgentState
 
 

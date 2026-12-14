@@ -55,7 +55,7 @@ def compute_salary_stats(salaries: list[dict]) -> dict:
         "median": None,
         "p25": None,
         "p75": None,
-        "pay_spread": None,  # (p75 - p25) / median
+        "pay_spread": None,
         # With too few for a band, each posting's own range is shown instead.
         "advertised_ranges": [{"low": s["low"], "high": s["high"]} for s in used]
         if len(used) < MIN_PAY_POSTINGS_FOR_BAND
