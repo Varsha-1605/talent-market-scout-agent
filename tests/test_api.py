@@ -10,7 +10,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.store.memory import InMemoryStore
 from langgraph.types import interrupt
 
-from talent_scout.nodes import load_preferences
+from talent_scout.planning.plan_request import load_preferences
 from talent_scout.state import AgentState
 from talent_scout.web import app as web_app
 from talent_scout.web import runs as web_runs

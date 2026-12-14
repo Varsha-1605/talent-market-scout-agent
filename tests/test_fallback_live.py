@@ -4,7 +4,7 @@ import pytest
 from langchain_core.tracers.context import collect_runs
 
 from talent_scout import llm
-from talent_scout.nodes import check_request
+from talent_scout.planning.plan_request import check_request
 from talent_scout.settings import FAST_MODEL_NAME
 
 # Real OpenAI calls. Run with: RUN_LIVE_TESTS=1 uv run pytest tests/test_fallback_live.py -v -s

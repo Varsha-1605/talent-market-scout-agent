@@ -4,21 +4,23 @@ from langgraph.graph import END, START, StateGraph
 from talent_scout.brief_nodes import decide_outlook, write_brief
 from talent_scout.nodes import (
     analyse_batch,
-    ask_clarifying_questions,
     broaden_search,
-    check_request,
     compute_market_stats,
     fetch_postings,
     finish_with_error,
-    load_preferences,
     merge_batch_results,
+    route_after_fetch,
+    send_batches,
+)
+from talent_scout.planning.plan_request import (
+    ask_clarifying_questions,
+    check_request,
+    load_preferences,
     plan_search,
     review_plan,
     route_after_check,
     route_after_clarify,
-    route_after_fetch,
     route_after_review,
-    send_batches,
 )
 from talent_scout.state import AgentState
 

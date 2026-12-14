@@ -17,6 +17,7 @@ from talent_scout.models import (
     SearchPlan,
     SkillGroups,
 )
+from talent_scout.planning import plan_request
 
 REAL_ASYNC_CLIENT = httpx.AsyncClient
 PLAN = SearchPlan(
@@ -105,6 +106,7 @@ def fake_services(monkeypatch, tmp_path):
     monkeypatch.setattr(httpx, "AsyncClient", lambda **kwargs: REAL_ASYNC_CLIENT(transport=httpx.MockTransport(adzuna)))
     monkeypatch.setattr(adzuna_client, "CACHE_DIR", tmp_path / "cache")
     monkeypatch.setattr(adzuna_client, "ADZUNA_SEMAPHORE", asyncio.Semaphore(5))
+    monkeypatch.setattr(plan_request, "get_structured_model", structured_model)
     monkeypatch.setattr(nodes, "get_structured_model", structured_model)
     monkeypatch.setattr(brief_nodes, "get_structured_model", structured_model)
     monkeypatch.setattr(nodes, "get_chat_model", lambda use_fast_model=False: FakeToolCallingModel())

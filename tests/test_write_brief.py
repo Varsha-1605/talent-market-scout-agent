@@ -4,13 +4,14 @@ import pytest
 from conftest import TEXAS_PLAN, FakeBriefModel, brief_state, draft
 from pydantic import ValidationError
 
-from talent_scout import brief_nodes, nodes
+from talent_scout import brief_nodes
 from talent_scout.brief_facts import (
     allowed_numbers,
 )
 from talent_scout.brief_markdown import write_brief_markdown, write_questions_markdown
 from talent_scout.brief_nodes import assemble_summary, data_area_note, draft_problems
 from talent_scout.models import count_sentences
+from talent_scout.planning import plan_request
 
 
 def test_model_summary_must_be_exactly_two_sentences():
@@ -141,7 +142,9 @@ def test_a_draft_claiming_to_be_comprehensive_is_rejected():
 
 async def test_processing_time_leaves_out_the_pauses(monkeypatch):
     state = brief_state(disclosed=0)
-    assert nodes.seconds_paused({"paused_at": time.time() - 40, "paused_seconds": 10}) == pytest.approx(50, abs=1)
+    assert plan_request.seconds_paused({"paused_at": time.time() - 40, "paused_seconds": 10}) == pytest.approx(
+        50, abs=1
+    )
 
     monkeypatch.setattr(brief_nodes, "get_structured_model", lambda schema: FakeBriefModel())
     state["market_stats"]["exchange_rate"] = {"source": "same currency"}

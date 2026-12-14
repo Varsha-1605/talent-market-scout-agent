@@ -2,6 +2,7 @@ import pytest
 from langgraph.store.memory import InMemoryStore
 
 from talent_scout import nodes
+from talent_scout.planning import plan_request
 from talent_scout.storage import get_preferences, save_preferences
 
 
@@ -21,19 +22,19 @@ async def test_save_merge_and_remove_preferences():
 async def test_load_preferences_fills_a_missing_seniority():
     store = InMemoryStore()
     await save_preferences(store, "ana", {"seniority": "mid-level", "currency": "USD"})
-    update = await nodes.load_preferences(
+    update = await plan_request.load_preferences(
         {"request": {"role": "Engineer", "location": "Texas"}, "user_id": "ana"}, store=store
     )
     assert update["preferences"] == {"seniority": "mid-level", "currency": "USD"}
     assert update["request"]["seniority"] == "mid-level"
-    asked = await nodes.load_preferences(
+    asked = await plan_request.load_preferences(
         {"request": {"role": "Engineer", "location": "Texas", "seniority": "senior"}, "user_id": "ana"}, store=store
     )
     assert asked["request"]["seniority"] == "senior"  # the request wins over the preference
 
 
 async def test_load_preferences_without_a_store():
-    update = await nodes.load_preferences({"request": {"role": "Nurse", "location": "London"}, "user_id": "cli"})
+    update = await plan_request.load_preferences({"request": {"role": "Nurse", "location": "London"}, "user_id": "cli"})
     assert update["preferences"] == {} and update["notes"] == []
 
 

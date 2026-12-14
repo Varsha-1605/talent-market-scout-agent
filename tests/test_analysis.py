@@ -4,10 +4,7 @@ import pytest
 
 from talent_scout import nodes
 from talent_scout.models import BatchAnalysis, PostingAnalysis
-from talent_scout.nodes import (
-    compute_pay_with_posting_text,
-    send_batches,
-)
+from talent_scout.nodes import compute_pay_with_posting_text, send_batches
 from talent_scout.skills import (
     check_skill_groups,
     count_shares,

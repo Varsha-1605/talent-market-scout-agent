@@ -1,9 +1,7 @@
 from conftest import TEXAS_PLAN
 
-from talent_scout.nodes import (
-    route_after_review,
-)
-from talent_scout.plan_edits import apply_plan_edits, describe_plan_changes
+from talent_scout.planning.plan_edits import apply_plan_edits, describe_plan_changes
+from talent_scout.planning.plan_request import route_after_review
 
 PLAN = {
     "title_variants": ["Data Analyst", "Business Analyst"],

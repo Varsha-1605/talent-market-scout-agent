@@ -12,7 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from talent_scout.brief_markdown import write_brief_markdown
 from talent_scout.graph import build_graph
 from talent_scout.models import Currency, HiringRequest, PlanReview, WorkMode
-from talent_scout.plan_edits import apply_plan_edits
+from talent_scout.planning.plan_edits import apply_plan_edits
 from talent_scout.settings import USE_CACHE
 from talent_scout.storage import get_preferences, open_storage, save_preferences
 from talent_scout.web.rate_limit import RunLimiter

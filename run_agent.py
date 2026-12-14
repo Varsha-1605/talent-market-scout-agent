@@ -11,7 +11,7 @@ from langgraph.types import Command
 from talent_scout.brief_markdown import write_brief_markdown, write_questions_markdown
 from talent_scout.graph import build_graph
 from talent_scout.models import Currency, HiringRequest, WorkMode
-from talent_scout.plan_edits import apply_plan_edits
+from talent_scout.planning.plan_edits import apply_plan_edits
 from talent_scout.storage import get_preferences, open_storage, run_with_database_event_loop, save_preferences
 
 

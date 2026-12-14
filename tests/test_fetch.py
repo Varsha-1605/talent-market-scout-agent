@@ -4,11 +4,7 @@ import pytest
 
 from talent_scout import nodes
 from talent_scout.models import SearchPlan
-from talent_scout.nodes import (
-    keep_most_recent,
-    route_after_fetch,
-    share_out_budget,
-)
+from talent_scout.nodes import keep_most_recent, route_after_fetch, share_out_budget
 from talent_scout.settings import MAX_ADZUNA_CALLS_PER_RUN
 
 
