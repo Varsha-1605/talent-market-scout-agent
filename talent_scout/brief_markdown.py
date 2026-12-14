@@ -4,12 +4,12 @@ brief.md is for the client: the technical run log stays in brief.json (run_notes
 """
 
 from talent_scout.brief_facts import advertised_pay_sentence, format_count, format_money, format_percent
+from talent_scout.market_stats import MAX_EMPLOYERS_LISTED
 from talent_scout.scoring import MIN_PAY_POSTINGS_FOR_SPREAD
+from talent_scout.skills import MAX_SKILLS_LISTED
 from talent_scout.wording import count_of, singular_basis
 
 SOURCE_LABELS = {"fetched_postings": "postings we analysed", "adzuna_market": "Adzuna market-wide data"}
-MAX_SKILLS_IN_TABLE = 15
-MAX_EMPLOYERS_IN_TABLE = 10
 
 
 def tag(entry: dict, with_source: bool = True) -> str:
@@ -174,13 +174,13 @@ def write_brief_markdown(brief: dict) -> str:
         lines += ["", "| Skill | Postings | Share |", "|---|---|---|"]
         lines += [
             f"| {skill['skill']} | {format_count(skill['postings'])} | {format_percent(skill['share'])} |"
-            for skill in fetched["skills"][:MAX_SKILLS_IN_TABLE]
+            for skill in fetched["skills"][:MAX_SKILLS_LISTED]
         ]
     if fetched.get("top_employers"):
         lines += ["", "| Employer | Postings |", "|---|---|"]
         lines += [
             f"| {e['company']} | {format_count(e['postings'])} |"
-            for e in fetched["top_employers"][:MAX_EMPLOYERS_IN_TABLE]
+            for e in fetched["top_employers"][:MAX_EMPLOYERS_LISTED]
         ]
 
     lines += ["", "## Data limits", ""]

@@ -108,7 +108,12 @@ def check_skill_groups(names: list[str], groups: list[dict]) -> tuple[dict[str, 
     return display_for, problems
 
 
-def count_skills(skills_per_posting: list[list[str]], display_for_key: dict[str, str], limit: int = 15) -> list[dict]:
+MAX_SKILLS_LISTED = 15
+
+
+def count_skills(
+    skills_per_posting: list[list[str]], display_for_key: dict[str, str], limit: int = MAX_SKILLS_LISTED
+) -> list[dict]:
     """Most-requested skills. Each skill counts once per posting, however often or however it is spelled there.
 
     Share = postings asking for the skill / postings analysed.

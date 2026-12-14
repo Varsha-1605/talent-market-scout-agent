@@ -105,7 +105,10 @@ def compute_recency(postings: list[dict], now: datetime | None = None) -> dict:
     }
 
 
-def top_employers(postings: list[dict], limit: int = 10) -> list[dict]:
+MAX_EMPLOYERS_LISTED = 10
+
+
+def top_employers(postings: list[dict], limit: int = MAX_EMPLOYERS_LISTED) -> list[dict]:
     """Employers with the most postings. Name variants are counted together and shown in their
     most common spelling; blank names are skipped."""
     counts = Counter()

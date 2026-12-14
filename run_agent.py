@@ -9,19 +9,19 @@ Examples:
 """
 
 import argparse
-import asyncio
 import json
 import sys
 import uuid
 from pathlib import Path
+from typing import get_args
 
 from langgraph.types import Command
 
 from talent_scout.brief_markdown import write_brief_markdown, write_questions_markdown
 from talent_scout.graph import build_graph
-from talent_scout.models import HiringRequest
+from talent_scout.models import Currency, HiringRequest, WorkMode
 from talent_scout.plan_edits import apply_plan_edits
-from talent_scout.storage import get_preferences, open_storage, save_preferences
+from talent_scout.storage import get_preferences, open_storage, run_with_database_event_loop, save_preferences
 
 
 def parse_args() -> argparse.Namespace:
@@ -30,13 +30,13 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--role")
     parser.add_argument("--location")
     parser.add_argument("--seniority")
-    parser.add_argument("--work-mode", choices=["remote", "hybrid", "on-site"])
-    parser.add_argument("--currency", choices=["INR", "USD"])
+    parser.add_argument("--work-mode", choices=get_args(WorkMode))
+    parser.add_argument("--currency", choices=get_args(Currency))
     parser.add_argument("--no-cache", action="store_true", help="Ignore cached Adzuna responses for this run")
     parser.add_argument("--thread-id", help="Resume the paused run with this id")
     parser.add_argument("--user-id", default="cli", help="Whose saved preferences to use (default: cli)")
     parser.add_argument(
-        "--save-currency", choices=["INR", "USD", "none"], help="Save a preferred currency (none: remove)"
+        "--save-currency", choices=[*get_args(Currency), "none"], help="Save a preferred currency (none: remove)"
     )
     parser.add_argument("--save-location", help="Save a default location (none: remove)")
     parser.add_argument("--save-seniority", help="Save a default seniority, e.g. mid-level (none: remove)")
@@ -193,8 +193,4 @@ async def run(args: argparse.Namespace, graph, store) -> None:
 if __name__ == "__main__":
     # Notes use "→" and "₹"; piped or redirected output on Windows would otherwise fail to encode them.
     sys.stdout.reconfigure(encoding="utf-8")
-    if sys.platform == "win32":
-        # psycopg's async connections need a selector event loop; Windows defaults to the proactor loop.
-        asyncio.run(main(), loop_factory=asyncio.SelectorEventLoop)
-    else:
-        asyncio.run(main())
+    run_with_database_event_loop(main())

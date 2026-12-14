@@ -5,11 +5,10 @@ uv run run_server.py --host 0.0.0.0       # reachable from other machines (e.g. 
 """
 
 import argparse
-import asyncio
-import sys
 
 import uvicorn
 
+from talent_scout.storage import run_with_database_event_loop
 from talent_scout.web.app import create_app
 
 
@@ -19,11 +18,7 @@ def main() -> None:
     parser.add_argument("--port", type=int, default=8000)
     args = parser.parse_args()
     server = uvicorn.Server(uvicorn.Config(create_app(), host=args.host, port=args.port))
-    if sys.platform == "win32":
-        # psycopg's async connections need a selector event loop; Windows defaults to the proactor loop.
-        asyncio.run(server.serve(), loop_factory=asyncio.SelectorEventLoop)
-    else:
-        asyncio.run(server.serve())
+    run_with_database_event_loop(server.serve())
 
 
 if __name__ == "__main__":

@@ -22,7 +22,7 @@ from talent_scout.models import (
     SkillGroups,
 )
 from talent_scout.plan_edits import apply_plan_edits, describe_plan_changes
-from talent_scout.postings import dedupe_postings, employer_key, is_relevant, normalise_text
+from talent_scout.postings import dedupe_postings, employer_key, has_advertised_pay, is_relevant, normalise_text
 from talent_scout.salary import (
     LOCAL_CURRENCY,
     PERIOD_CUTOFFS,
@@ -689,11 +689,8 @@ async def compute_pay_with_posting_text(state: dict, analyses: dict) -> tuple[di
     salaries = []
     accepted = rejected = 0
     for posting in state["postings"]:
-        has_real_adzuna_pay = (posting.get("salary_min") or posting.get("salary_max")) and not posting.get(
-            "salary_is_predicted"
-        )
         stated = (analyses.get(posting["id"]) or {}).get("stated_pay")
-        if has_real_adzuna_pay or not stated:
+        if has_advertised_pay(posting) or not stated:
             salaries.append(normalise_salary(posting, local_currency, rates[local_currency]))
             continue
 

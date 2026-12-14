@@ -5,7 +5,9 @@ so a paused run and saved preferences survive a restart. Without it: MemorySaver
 with a warning, so the agent still runs.
 """
 
+import asyncio
 import sys
+from collections.abc import Coroutine
 from contextlib import asynccontextmanager
 
 from langgraph.checkpoint.memory import MemorySaver
@@ -21,6 +23,15 @@ from talent_scout.settings import DATABASE_URL
 POOL_MAX_SIZE = 5
 PREFERENCE_KEYS = ("currency", "location", "seniority")
 PREFERENCES_KEY = "default"
+
+
+def run_with_database_event_loop(main: Coroutine) -> None:
+    """asyncio.run() with an event loop that psycopg works with."""
+    if sys.platform == "win32":
+        # psycopg's async connections need a selector event loop; Windows defaults to the proactor loop.
+        asyncio.run(main, loop_factory=asyncio.SelectorEventLoop)
+    else:
+        asyncio.run(main)
 
 
 @asynccontextmanager
