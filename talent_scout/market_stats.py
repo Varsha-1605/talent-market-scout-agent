@@ -1,5 +1,3 @@
-"""Market numbers computed in plain Python from the postings (never by the LLM)."""
-
 import statistics
 from collections import Counter
 from datetime import UTC, datetime
@@ -12,7 +10,7 @@ USED_STATUSES = ("annual", "hourly_converted", "monthly_converted")
 
 
 def keep_one_salary_per_key(salaries: list[dict], key_of) -> list[dict]:
-    """One salary for each key, taking the middle one where they differ. A salary whose key is None is kept."""
+    """The middle salary for each key; a key of None is always kept."""
     groups: dict[object, list[dict]] = {}
     for number, salary in enumerate(salaries):
         key = key_of(salary)
@@ -21,8 +19,7 @@ def keep_one_salary_per_key(salaries: list[dict], key_of) -> list[dict]:
 
 
 def collapse_repeats(salaries: list[dict]) -> list[dict]:
-    """So one employer's repeated ads can't dominate: one salary per employer and title, then one per
-    employer and pay range (the same pay on differently titled ads)."""
+    """One salary per employer and title, then per employer and pay range."""
 
     def title_key(salary):
         return (salary["employer"], salary["title"]) if salary.get("employer") else None
@@ -34,11 +31,13 @@ def collapse_repeats(salaries: list[dict]) -> list[dict]:
 
 
 def compute_salary_stats(salaries: list[dict]) -> dict:
-    """Pay statistics from normalised salaries (one per posting, see salary.normalise_salary).
+    """Compute pay statistics, counting an employer's repeats once.
 
-    Median and middle 50% (25th-75th percentile) use only disclosed, usable pay, with one employer's repeats
-    counted once (see collapse_repeats):
-    "disclosed" counts those salaries, "disclosed_postings" the postings that show pay.
+    Args:
+        salaries: one normalised salary per posting.
+
+    Returns:
+        "disclosed" counts salaries used; "disclosed_postings" counts postings showing pay.
     """
     statuses = Counter(salary["status"] for salary in salaries)
     with_pay = [salary for salary in salaries if salary["status"] in USED_STATUSES]
@@ -79,7 +78,7 @@ def compute_salary_stats(salaries: list[dict]) -> dict:
 
 
 def posting_age_days(created: str, now: datetime) -> float | None:
-    """Days since Adzuna's created date (ISO text), or None if it is missing or unreadable."""
+    """Days since the posting was created, or None if the date is unreadable."""
     try:
         posted = datetime.fromisoformat(created)
     except (TypeError, ValueError):
@@ -88,7 +87,15 @@ def posting_age_days(created: str, now: datetime) -> float | None:
 
 
 def compute_recency(postings: list[dict], now: datetime | None = None) -> dict:
-    """How recent the postings are: counts and shares in the last 7 and 30 days, and the median age."""
+    """Measure how recent the postings are.
+
+    Args:
+        postings: the postings.
+        now: the time to measure from.
+
+    Returns:
+        Counts and shares for 7 and 30 days, and the median age.
+    """
     now = now or datetime.now(UTC)
     ages = [
         age for age in (posting_age_days(posting.get("created", ""), now) for posting in postings) if age is not None
@@ -110,8 +117,15 @@ MAX_EMPLOYERS_LISTED = 10
 
 
 def top_employers(postings: list[dict], limit: int = MAX_EMPLOYERS_LISTED) -> list[dict]:
-    """Employers with the most postings. Name variants are counted together and shown in their
-    most common spelling; blank names are skipped."""
+    """Count the employers with the most postings.
+
+    Args:
+        postings: the postings.
+        limit: how many employers.
+
+    Returns:
+        Employer names with counts.
+    """
     counts: Counter[str] = Counter()
     spellings: Counter[str] = Counter()
     for posting in postings:
@@ -127,7 +141,15 @@ def top_employers(postings: list[dict], limit: int = MAX_EMPLOYERS_LISTED) -> li
 
 
 def convert_histogram(histogram: dict | None, rate: float) -> dict | None:
-    """Adzuna's market-wide histogram {bucket lower bound: job count} in the brief's currency, lowest first."""
+    """Convert Adzuna's salary histogram to another currency.
+
+    Args:
+        histogram: job count per bracket start.
+        rate: the exchange rate.
+
+    Returns:
+        The brackets, lowest first, or None.
+    """
     if not histogram:
         return None
     buckets = sorted((float(lower), int(jobs)) for lower, jobs in histogram.items())

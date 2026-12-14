@@ -1,5 +1,3 @@
-"""Every prompt the agent sends, in one place."""
-
 CHECK_REQUEST = """You review hiring requests for a talent market research agent.
 The agent will search job postings for the role in the location, so the request must be specific enough to search for.
 

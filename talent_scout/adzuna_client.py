@@ -1,5 +1,3 @@
-"""Talking to the Adzuna API: parallel-call cap, retry with backoff, and a 24-hour disk cache."""
-
 import asyncio
 import hashlib
 import json
@@ -22,21 +20,21 @@ ADZUNA_SEMAPHORE = asyncio.Semaphore(5)
 
 
 class AdzunaError(Exception):
-    """Adzuna could not answer after all retries, or refused the request."""
+    pass
 
 
 class RetryableError(Exception):
-    """A response worth trying again: rate limit (429) or server error (5xx)."""
+    pass
 
 
 def cache_path(path: str, params: dict) -> Path:
-    """One cache file per request, named by a hash of the path and parameters (keys excluded)."""
+    """One cache file per request; the API keys are left out of its name."""
     key_text = path + json.dumps(params, sort_keys=True)
     return CACHE_DIR / f"{hashlib.sha256(key_text.encode()).hexdigest()}.json"
 
 
 def read_cache(path: str, params: dict) -> dict | None:
-    """The saved response if it is younger than 24 hours, else None (also when the file is damaged)."""
+    """The saved response, or None if it is older than 24 hours or damaged."""
     file = cache_path(path, params)
     if not file.exists():
         return None
@@ -55,9 +53,16 @@ def write_cache(path: str, params: dict, data: dict) -> None:
 
 
 async def adzuna_get(path: str, params: dict, use_cache: bool, client: httpx.AsyncClient) -> tuple[dict, bool, int]:
-    """GET an Adzuna endpoint, e.g. path="in/search/1".
+    """Call an Adzuna endpoint, with cache and retries.
 
-    Returns (data, came_from_cache, retries_used). Raises AdzunaError when it gives up.
+    Args:
+        path: the endpoint, e.g. "in/search/1".
+        params: the query parameters, without the keys.
+        use_cache: whether a saved response may be used.
+        client: the HTTP client.
+
+    Returns:
+        The data, whether it came from the cache, and the retries used.
     """
     if use_cache:
         cached = read_cache(path, params)

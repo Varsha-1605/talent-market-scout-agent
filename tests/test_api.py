@@ -1,5 +1,3 @@
-"""API tests: memory mode, with a small fake graph that has both real pauses (no LLM, no Adzuna)."""
-
 import asyncio
 import time
 from contextlib import asynccontextmanager

@@ -1,10 +1,3 @@
-"""Where paused runs and saved preferences live.
-
-With DATABASE_URL (Neon Postgres): AsyncPostgresSaver (checkpoints) and AsyncPostgresStore (preferences),
-so a paused run and saved preferences survive a restart. Without it: MemorySaver and InMemoryStore,
-with a warning, so the agent still runs.
-"""
-
 import asyncio
 import sys
 from collections.abc import Coroutine
@@ -26,7 +19,11 @@ PREFERENCES_KEY = "default"
 
 
 def run_with_database_event_loop(main: Coroutine) -> None:
-    """asyncio.run() with an event loop that psycopg works with."""
+    """Run a coroutine on an event loop psycopg works with.
+
+    Args:
+        main: the coroutine.
+    """
     if sys.platform == "win32":
         # psycopg's async connections need a selector event loop; Windows defaults to the proactor loop.
         asyncio.run(main, loop_factory=asyncio.SelectorEventLoop)
@@ -36,7 +33,11 @@ def run_with_database_event_loop(main: Coroutine) -> None:
 
 @asynccontextmanager
 async def open_storage():
-    """Yield (checkpointer, store, mode). Created once per process (CLI run or server start)."""
+    """Open Postgres storage, or memory storage without DATABASE_URL.
+
+    Returns:
+        The checkpointer, the store and the mode.
+    """
     if not DATABASE_URL:
         print(
             "WARNING: DATABASE_URL is not set, so storage is in memory: paused runs and saved preferences "
@@ -71,7 +72,15 @@ def preferences_namespace(user_id: str) -> tuple[str, str]:
 
 
 async def get_preferences(store: BaseStore | None, user_id: str | None) -> dict:
-    """The user's saved preferences (currency, location, seniority), or {} if none."""
+    """Read a user's saved preferences.
+
+    Args:
+        store: holds preferences.
+        user_id: whose.
+
+    Returns:
+        The preferences, or an empty dict.
+    """
     if store is None or not user_id:
         return {}
     item = await store.aget(preferences_namespace(user_id), PREFERENCES_KEY)
@@ -79,7 +88,16 @@ async def get_preferences(store: BaseStore | None, user_id: str | None) -> dict:
 
 
 async def save_preferences(store: BaseStore, user_id: str, updates: dict) -> dict:
-    """Merge the given preferences into the saved ones; an empty value removes that preference."""
+    """Update a user's preferences; an empty value removes one.
+
+    Args:
+        store: holds preferences.
+        user_id: whose.
+        updates: the new values.
+
+    Returns:
+        The saved preferences.
+    """
     preferences = await get_preferences(store, user_id)
     for key, value in updates.items():
         if key not in PREFERENCE_KEYS:

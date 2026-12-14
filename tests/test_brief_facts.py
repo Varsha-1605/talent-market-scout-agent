@@ -1,5 +1,3 @@
-"""What the brief says with a number: facts, recommendations, data limits and the number check."""
-
 import re
 
 import pytest

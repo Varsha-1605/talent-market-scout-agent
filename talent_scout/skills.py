@@ -1,22 +1,22 @@
-"""Skill names: Python matching keys, checking the LLM's synonym groups, counting each skill once per posting;
-plus work-mode and seniority shares."""
-
 import re
 from collections import Counter
 from difflib import SequenceMatcher
 
 
 def skill_key(name: str) -> str:
-    """Matching key for a skill name: lower case, without spaces and punctuation.
-
-    "Node.js", "nodejs" and "Node JS" share the key "nodejs". "+" and "#" are kept,
-    so "C++" and "C#" stay different.
-    """
+    """Matching key: lower case without punctuation, keeping "+" and "#"."""
     return re.sub(r"[^a-z0-9+#]", "", name.lower())
 
 
 def names_by_key(skills_per_posting: list[list[str]]) -> dict[str, str]:
-    """One display name per matching key: the spelling used most often in this run."""
+    """Pick the most common spelling of each skill.
+
+    Args:
+        skills_per_posting: each posting's skills.
+
+    Returns:
+        Display name per matching key.
+    """
     spellings = Counter(
         " ".join(skill.split()) for skills in skills_per_posting for skill in skills if skill_key(skill)
     )
@@ -32,25 +32,21 @@ MIN_SPELLING_SIMILARITY = 0.75
 
 
 def words_of(name: str) -> list[str]:
-    """Whole words of a name, split on spaces and hyphens only ("PL/SQL" stays one word)."""
+    """Words split on spaces and hyphens, so "PL/SQL" stays one."""
     return [skill_key(word) for word in re.split(r"[\s\-]+", name) if skill_key(word)]
 
 
 def relation_holds(name: str, display: str, relation: str) -> bool:
-    """Check, from the names alone, that the model's claimed relation is true.
-
-    - spelling: the matching keys are nearly the same and start with the same 3 characters
-      ("RESTful APIs" / "REST API"; not "SQL" / "PL/SQL")
-    - version: the matching keys are the same once digits are removed ("CSS3" / "CSS"; not "4G LTE" / "5G NR")
-    - full_name, abbreviation: the shorter name is the initials of the longer one ("AWS" / "Amazon Web Services"),
-      or its words appear, in order, as whole words in the longer one ("Azure" / "Microsoft Azure")
-    """
+    """Confirm the model's claimed relation from the names alone."""
     key, display_key = skill_key(name), skill_key(display)
+    # "RESTful APIs" is "REST API", but "SQL" is not "PL/SQL".
     if relation == "spelling":
         similar = SequenceMatcher(None, key, display_key).ratio() >= MIN_SPELLING_SIMILARITY
         return similar and key[:3] == display_key[:3]
+    # "CSS3" is "CSS", but "4G LTE" is not "5G NR".
     if relation == "version":
         return re.sub(r"[0-9]", "", key) == re.sub(r"[0-9]", "", display_key) != ""
+    # Initials ("AWS") or whole words in order ("Azure" in "Microsoft Azure").
     if relation in ("full_name", "abbreviation"):
         short, long = sorted([name, display], key=lambda text: len(skill_key(text)))
         short_words, long_words = words_of(short), words_of(long)
@@ -62,17 +58,17 @@ def relation_holds(name: str, display: str, relation: str) -> bool:
 
 
 def check_skill_groups(names: list[str], groups: list[dict]) -> tuple[dict[str, str], list[str]]:
-    """Check the LLM's synonym groups against the names it was given.
+    """Check the model's synonym groups.
 
-    Returns (name -> display name, problems). Rules:
-    - a group whose display name is not one of the given names is rejected (the LLM may not invent skills);
-    - a member that is not one of the given names is ignored;
-    - a member whose relation is part_of or related is a different skill, so it is not merged;
-    - a member is merged only if a same-skill relation can be confirmed from the names (relation_holds);
-      the model's label is a hint, so "Microsoft Azure" labelled spelling still merges as a full name;
-    - a name the LLM put in two or more groups is unreliable, so it stays its own skill;
-    - every name left out of all groups stays its own skill.
+    Args:
+        names: the names it was given.
+        groups: its groups.
+
+    Returns:
+        Display name per name, and the problems found.
     """
+    # The model may not invent skills, and its relation label is only a hint: any relation that the
+    # names confirm is enough to merge.
     known = set(names)
     valid_groups = []
     problems = []
@@ -114,9 +110,15 @@ MAX_SKILLS_LISTED = 15
 def count_skills(
     skills_per_posting: list[list[str]], display_for_key: dict[str, str], limit: int = MAX_SKILLS_LISTED
 ) -> list[dict]:
-    """Most-requested skills. Each skill counts once per posting, however often or however it is spelled there.
+    """Count the most requested skills, once per posting.
 
-    Share = postings asking for the skill / postings analysed.
+    Args:
+        skills_per_posting: each posting's skills.
+        display_for_key: display name per matching key.
+        limit: how many skills.
+
+    Returns:
+        Skills with counts and shares.
     """
     counts: Counter[str] = Counter()
     for skills in skills_per_posting:
@@ -130,7 +132,14 @@ def count_skills(
 
 
 def count_shares(values: list[str]) -> dict:
-    """Count and share of each value, e.g. work modes: {"remote": {"postings": 3, "share": 0.3}, ...}."""
+    """Count each value and its share.
+
+    Args:
+        values: one value per posting.
+
+    Returns:
+        Postings and share per value.
+    """
     counts = Counter(values)
     total = len(values)
     return {
@@ -147,7 +156,14 @@ SENIORITY_WORDS = {
 
 
 def seniority_level(text: str | None) -> str | None:
-    """Map free text such as "mid-level" or "Senior" to entry, mid or senior; None if it is not recognisable."""
+    """Read a seniority level from free text.
+
+    Args:
+        text: e.g. "mid-level".
+
+    Returns:
+        "entry", "mid", "senior" or None.
+    """
     if not text:
         return None
     lowered = text.lower()
@@ -158,7 +174,15 @@ def seniority_level(text: str | None) -> str | None:
 
 
 def requested_matches(values: list[str], requested: str | None) -> dict | None:
-    """How many analysed postings match what the request asked for (e.g. seniority "mid"); None if nothing asked."""
+    """Count postings matching what was asked for.
+
+    Args:
+        values: one value per posting.
+        requested: the value asked for.
+
+    Returns:
+        The count and share, or None if nothing was asked.
+    """
     if not requested:
         return None
     matching = sum(1 for value in values if value == requested)

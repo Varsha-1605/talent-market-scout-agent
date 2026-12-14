@@ -1,5 +1,3 @@
-"""The FastAPI app. Storage is opened and the graph compiled once, when the server starts."""
-
 import json
 import uuid
 from contextlib import asynccontextmanager
@@ -27,9 +25,8 @@ UserId = Annotated[str, Query(pattern=r"^[A-Za-z0-9_-]{1,64}$")]
 ShortText = Annotated[str, Field(max_length=100)]
 
 
+# Lengths are capped because the page is public.
 class StartRun(BaseModel):
-    """What the web page sends to start a run. Lengths are capped because the page is public."""
-
     model_config = ConfigDict(str_strip_whitespace=True)
 
     role: ShortText = Field(min_length=1)
@@ -44,9 +41,8 @@ class Answers(BaseModel):
     answers: list[Annotated[str, Field(max_length=500)]] = Field(max_length=3)
 
 
+# Only the fields sent are changed; null or "" removes one.
 class PreferencesUpdate(BaseModel):
-    """Only the fields sent are changed; null or "" removes one."""
-
     model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
 
     currency: Currency | None = None
@@ -55,7 +51,16 @@ class PreferencesUpdate(BaseModel):
 
 
 def create_app(storage=open_storage, make_graph=build_graph, make_limiter=RunLimiter) -> FastAPI:
-    """Build the app. Tests pass their own storage, graph and limits."""
+    """Build the web app.
+
+    Args:
+        storage: opens the checkpointer and store.
+        make_graph: builds the graph.
+        make_limiter: builds the run limiter.
+
+    Returns:
+        The app.
+    """
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):

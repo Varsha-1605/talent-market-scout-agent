@@ -1,5 +1,3 @@
-"""Turning each posting's salary into one annual figure in the brief's currency, or excluding it with a reason."""
-
 import re
 
 # The currency Adzuna reports salaries in, per country.
@@ -90,11 +88,13 @@ SHORT_NUMBER_LIMIT = 1_000
 
 
 def parse_pay_quote(quote: str) -> dict | None:
-    """Read min, max, period and currency from pay text such as "CTC 6-10 LPA" or "$45/hr".
+    """Read pay from text in an ad.
 
-    A unit belongs to its own number, except that a short number shares the other end's unit
-    ("6-10 LPA" -> 6 lakh to 10 lakh; "$120,000 plus 50k" leaves 120,000 as it is).
-    Returns None if the text holds no number.
+    Args:
+        quote: e.g. "CTC 6-10 LPA" or "$45/hr".
+
+    Returns:
+        Min, max, period and currency, or None without a number.
     """
     text = RETIREMENT_PLAN.sub(" ", quote.lower())
     matches = [
@@ -104,6 +104,8 @@ def parse_pay_quote(quote: str) -> dict | None:
     ][:2]
     if not matches:
         return None
+    # A unit belongs to its own number, but a short number shares the other end's: "6-10 LPA" is 6 to
+    # 10 lakh, while "$120,000 plus 50k" leaves 120,000 as it is.
     shared_unit = next((unit for _, unit in reversed(matches) if unit), "")
     amounts = []
     for number, unit in matches:
@@ -117,7 +119,15 @@ def parse_pay_quote(quote: str) -> dict | None:
 
 
 def quote_appears_in_posting(quote: str, posting: dict) -> bool:
-    """True if the quote is found word for word in the posting's title or description (case and spacing ignored)."""
+    """Check a quote is really in the ad.
+
+    Args:
+        quote: the quoted text.
+        posting: the posting.
+
+    Returns:
+        True if found, ignoring case and spacing.
+    """
 
     def flatten(text: str) -> str:
         return " ".join(text.lower().split())
@@ -129,19 +139,27 @@ def quote_appears_in_posting(quote: str, posting: dict) -> bool:
 
 
 def default_currency(country_code: str) -> str:
-    """India -> INR; every other country -> USD."""
+    """Pick a country's default currency.
+
+    Args:
+        country_code: two letters.
+
+    Returns:
+        "INR" for India, else "USD".
+    """
     return "INR" if country_code == "in" else "USD"
 
 
 def normalise_salary(posting: dict, local_currency: str, rate: float) -> dict:
-    """One posting's pay as an annual amount in the brief's currency.
+    """Turn one posting's pay into an annual amount.
 
-    `posting` has salary_min, salary_max and, when the period is known (pay from the posting text),
-    salary_period ("year", "month" or "hour"). Without a period, the cut-offs decide.
-    Returns {"annual": float | None, "status": ...}; a usable salary also has "low" and "high", the
-    advertised range in the same units ("annual" is its midpoint). Status is one of:
-    annual, hourly_converted, monthly_converted (used in pay stats), or
-    predicted, missing, implausible (left out of pay stats).
+    Args:
+        posting: the posting, with its salary fields.
+        local_currency: the currency of those fields.
+        rate: to the brief's currency.
+
+    Returns:
+        "annual" (None if unusable), "status", and "low" and "high" when usable.
     """
     if posting.get("salary_is_predicted"):
         return {"annual": None, "status": "predicted"}  # Adzuna's estimate, not disclosed by the employer

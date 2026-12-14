@@ -1,22 +1,30 @@
-"""Builds the LLM chains. Every structured call in the graph goes through get_structured_model()."""
-
 from langchain_openai import ChatOpenAI
 
 from talent_scout.settings import FAST_MODEL_NAME, MAIN_MODEL_NAME
 
 
 def get_chat_model(use_fast_model: bool = False) -> ChatOpenAI:
-    """A plain chat model (used directly for tool calling)."""
+    """Create a plain chat model.
+
+    Args:
+        use_fast_model: use the fast model.
+
+    Returns:
+        The model.
+    """
     name = FAST_MODEL_NAME if use_fast_model else MAIN_MODEL_NAME
     return ChatOpenAI(model=name, temperature=0)
 
 
 def get_structured_model(schema, use_fast_model: bool = False):
-    """Chain that returns an instance of `schema`.
+    """Create a model that answers in a set shape, with retries and a fallback.
 
-    The first model answers in OpenAI strict JSON-schema mode; a failure
-    (API error, or output that fails Pydantic validation) is retried up to
-    3 attempts, then the other model gets a try, built the same way.
+    Args:
+        schema: the Pydantic model to return.
+        use_fast_model: try the fast model first.
+
+    Returns:
+        The chain.
     """
     first = get_chat_model(use_fast_model)
     other = get_chat_model(not use_fast_model)

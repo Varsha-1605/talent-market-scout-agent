@@ -1,11 +1,3 @@
-"""Adzuna fetches: search_jobs is the LangChain tool bound to the model; the histogram is a plain fetch.
-
-The model chooses search_jobs' visible arguments (title, location, days, pages).
-`use_cache` and `max_calls` are InjectedToolArg: hidden from the model and filled in
-by fetch_postings, so the model cannot change the budget or the cache.
-Each fetch reports how many Adzuna calls it used, cache hits and retries.
-"""
-
 import asyncio
 import math
 from typing import Annotated, TypedDict
@@ -21,8 +13,6 @@ MAX_PAGES_PER_SEARCH = 10
 
 
 class SearchReport(TypedDict):
-    """What one search_jobs call found and what it cost."""
-
     what: str
     count: int | None  # Adzuna's total for this title, None if page 1 failed
     postings: list[dict]
@@ -33,8 +23,6 @@ class SearchReport(TypedDict):
 
 
 class HistogramReport(TypedDict):
-    """Adzuna's salary histogram and what fetching it cost."""
-
     histogram: dict | None
     calls: int
     cache_hits: int
@@ -42,6 +30,8 @@ class HistogramReport(TypedDict):
     errors: list[str]
 
 
+# use_cache and max_calls are InjectedToolArg: hidden from the model and filled in by fetch_postings,
+# so the model cannot change the cache or the call budget.
 @tool
 async def search_jobs(
     what: str,
@@ -107,18 +97,25 @@ async def search_jobs(
 
 
 def add_page(report: SearchReport, data: dict, from_cache: bool, retries: int) -> None:
-    """Add one page's postings and its call statistics to the tool's report."""
+    """Add one page's postings and call statistics to the report."""
     report["postings"].extend(clean_posting(raw) for raw in data.get("results", []))
     report["cache_hits" if from_cache else "calls"] += 1
     report["retries"] += retries
 
 
 async def fetch_salary_histogram(what: str, where: str, country: str, use_cache: bool) -> HistogramReport:
-    """Adzuna's market-wide salary distribution for a title and location (a plain fetch, not a tool).
+    """Fetch Adzuna's market-wide salary histogram.
 
-    Fetched once per run for the main title by compute_market_stats. Market-wide context only:
-    it is Adzuna's own data, never mixed with the postings we fetched.
+    Args:
+        what: the job title.
+        where: the location, or empty.
+        country: two letters.
+        use_cache: whether a saved response may be used.
+
+    Returns:
+        The histogram and what fetching it cost.
     """
+    # Market-wide context only: Adzuna's own data is never mixed with the postings we fetched.
     report: HistogramReport = {"histogram": None, "calls": 0, "cache_hits": 0, "retries": 0, "errors": []}
     params = {"what": what}
     if where:

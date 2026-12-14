@@ -1,9 +1,3 @@
-"""Pydantic models: the request, what the LLM must return, and the finished brief.
-
-Models the LLM fills in have no default values, because OpenAI strict
-structured output requires every field to be present in the answer.
-"""
-
 import re
 from typing import Literal
 
@@ -16,8 +10,6 @@ Currency = Literal["INR", "USD"]
 
 
 class HiringRequest(BaseModel):
-    """What the user asks for. Only role and location are required."""
-
     role: str = Field(min_length=1)
     location: str = Field(min_length=1)
     seniority: str | None = None
@@ -26,9 +18,9 @@ class HiringRequest(BaseModel):
     use_cache: bool = USE_CACHE  # default from .env; the web page has a checkbox
 
 
+# Models the LLM fills in have no default values: OpenAI strict structured output requires every
+# field to be present in the answer.
 class RequestCheck(BaseModel):
-    """LLM verdict on whether the request is clear enough to search for."""
-
     is_clear: bool = Field(description="True only if both the role and the location are specific enough to search for.")
     reason: str = Field(description="One sentence explaining the verdict.")
     role: str = Field(description="The role as you understand it.")
@@ -55,8 +47,6 @@ class RequestCheck(BaseModel):
 
 
 class ClarifiedRequest(BaseModel):
-    """The request after reading the user's answers to the clarifying questions."""
-
     role: str = Field(description="Specific role to search for.")
     location: str = Field(description="Location to search in, as Adzuna would understand it (city, state or region).")
     country_code: str = Field(description="Two-letter lowercase ISO country code.")
@@ -67,8 +57,6 @@ class ClarifiedRequest(BaseModel):
 
 
 class SearchPlan(BaseModel):
-    """The search plan the user approves or edits before any posting is fetched."""
-
     title_variants: list[str] = Field(
         min_length=1, max_length=5, description="1 to 5 job titles employers use for this role, most common first."
     )
@@ -81,8 +69,6 @@ class SearchPlan(BaseModel):
 
 
 class StatedPay(BaseModel):
-    """Pay explicitly written in a posting's text. Python checks pay_quote against the posting and parses it."""
-
     min: float | None = Field(description="Lowest amount as written, or null.")
     max: float | None = Field(description="Highest amount as written, or null.")
     period: Literal["year", "month", "hour", "unknown"] = Field(description="Pay period stated in the text.")
@@ -95,8 +81,6 @@ class StatedPay(BaseModel):
 
 
 class PostingAnalysis(BaseModel):
-    """What the model reads from one posting."""
-
     posting_id: str = Field(description="The posting's id exactly as given.")
     skills: list[str] = Field(
         description="Skills, tools, technologies, methods and certifications the posting asks for, using their common "
@@ -113,8 +97,6 @@ class PostingAnalysis(BaseModel):
 
 
 class BatchAnalysis(BaseModel):
-    """The model's answer for one batch of postings: one entry per posting."""
-
     postings: list[PostingAnalysis]
 
 
@@ -132,8 +114,6 @@ class SkillGroup(BaseModel):
 
 
 class SkillGroups(BaseModel):
-    """Spelling variants and synonyms grouped under one name. Python checks every group."""
-
     groups: list[SkillGroup] = Field(description="Only groups of 2 or more names that mean the same skill.")
 
 
@@ -144,7 +124,6 @@ ABBREVIATION = re.compile(r"\b(St|Mt|Ft)\.")  # "St. Louis" is a place name, not
 
 
 def count_sentences(text: str) -> int:
-    """Sentences in a short text."""
     text = ABBREVIATION.sub(r"\1", text.strip())
     return len([part for part in SENTENCE_END.split(text) if part.strip()])
 
@@ -159,10 +138,8 @@ class ActionPointDraft(BaseModel):
     text: str = Field(description="One short sentence: an action for the client's job ad, with the fact's number.")
 
 
+# Only what the model writes. Python attaches every number, tag, band, label and recommendation.
 class BriefDraft(BaseModel):
-    """What the model writes. Python attaches every number, confidence tag, the band, the outlook label
-    and the structured recommendations (job title, salary band, lead skills)."""
-
     summary: str = Field(
         description="Exactly 2 sentences: the first on demand, the second on pay, each with its number."
     )
@@ -241,10 +218,8 @@ class ActionPoint(BaseModel):
     fact_ids: list[int]
 
 
+# The three the assessment asks for. None rests on fewer than 15 postings.
 class Recommendations(BaseModel):
-    """The three recommendations the assessment asks for, plus at most 2 action points for the job ad.
-    A recommendation never rests on fewer than 15 postings."""
-
     job_title: JobTitleRecommendation
     salary_band: SalaryBandRecommendation
     lead_skills: LeadSkillsRecommendation
@@ -270,8 +245,6 @@ class Outlook(BaseModel):
 
 
 class MarketBrief(BaseModel):
-    """The final brief, assembled in Python and saved as brief.json."""
-
     role: str
     requested_location: str
     data_area: str
@@ -295,12 +268,8 @@ class MarketBrief(BaseModel):
     processing_time_seconds: float  # without the time waiting for the user
 
 
+# The reply at pause 2: approved with no edits keeps the plan; edits change single fields,
+# e.g. {"max_days_old": 60}; approved=False cancels the run.
 class PlanReview(BaseModel):
-    """What the user sends back at the plan pause (pause 2).
-
-    approved=True with no edits keeps the plan; edits change single fields,
-    e.g. {"max_days_old": 60}; approved=False cancels the run.
-    """
-
     approved: bool = True
     edits: dict = Field(default_factory=dict)

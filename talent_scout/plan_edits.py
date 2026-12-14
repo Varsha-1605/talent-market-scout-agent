@@ -1,5 +1,3 @@
-"""Applying the user's edits to the search plan at the plan pause."""
-
 from pydantic import ValidationError
 
 from talent_scout.models import SearchPlan
@@ -20,7 +18,15 @@ EDIT_KEYS = {
 
 
 def describe_plan_changes(before: dict, after: dict) -> list[str]:
-    """The user's plan edits in plain words, e.g. "Removed title: Systems Engineer", "Target: 500 → 50"."""
+    """Put the user's plan edits into plain words.
+
+    Args:
+        before: the plan before.
+        after: the plan after.
+
+    Returns:
+        One line per change.
+    """
     changes = []
     old_titles, new_titles = before["title_variants"], after["title_variants"]
     changes += [f"Removed title: {title}" for title in old_titles if title not in new_titles]
@@ -39,9 +45,14 @@ def describe_plan_changes(before: dict, after: dict) -> list[str]:
 
 
 def apply_plan_edits(plan: dict, edits: dict) -> tuple[dict, list[str], list[str]]:
-    """Apply each edit on its own, keeping only the ones that pass SearchPlan's checks.
+    """Apply the edits that pass the plan's checks.
 
-    Returns (new plan, accepted edits, rejected edits with the reason).
+    Args:
+        plan: the search plan.
+        edits: field names and new values.
+
+    Returns:
+        The new plan, the accepted edits and the rejected ones.
     """
     new_plan = dict(plan)
     accepted = []

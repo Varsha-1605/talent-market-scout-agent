@@ -1,5 +1,3 @@
-"""The real graph from start to finish: the model and Adzuna are faked, every node and route is the real one."""
-
 import asyncio
 from types import SimpleNamespace
 

@@ -1,5 +1,3 @@
-"""Applying and describing the user's edits at the plan pause."""
-
 from conftest import TEXAS_PLAN
 
 from talent_scout.nodes import (

@@ -1,13 +1,3 @@
-"""Command-line entry point: run the agent and answer its pauses in the terminal.
-
-Examples:
-    uv run run_agent.py "Data Analyst, Bangalore"
-    uv run run_agent.py --role "Engineer" --location "Texas"
-    uv run run_agent.py --thread-id <id>                 # resume a paused run (Postgres mode)
-    uv run run_agent.py --save-currency USD             # save a preference for --user-id (default "cli")
-    uv run run_agent.py "Data Analyst"                  # location from your saved preference
-"""
-
 import argparse
 import io
 import json
@@ -79,7 +69,7 @@ def show_plan(plan: dict) -> None:
 
 
 def read_edits() -> dict | None:
-    """Read key=value lines until a blank line. Returns None if the user types 'cancel'."""
+    """Key=value lines until a blank one; None if the user types 'cancel'."""
     print("Press Enter to approve, or type edits one per line as key=value, then a blank line.")
     print("  e.g. days=60   titles=Data Analyst;BI Analyst   (type 'cancel' to stop the run)")
     edits: dict[str, str] = {}
@@ -122,6 +112,7 @@ def answer_pause(pause: dict) -> Command:
 
 
 async def main() -> None:
+    """Run the agent from the command line."""
     args = parse_args()
     async with open_storage() as (checkpointer, store, mode):
         print(f"Storage: {mode} mode")

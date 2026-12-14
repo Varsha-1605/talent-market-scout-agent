@@ -1,6 +1,4 @@
-// The page: start a run, follow its progress, answer the two pauses and show the brief.
 // All text from the server is added with textContent, never as HTML, because it comes from job ads.
-
 const POLL_MILLISECONDS = 1500;
 
 const STEP_NAMES = {

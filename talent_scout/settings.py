@@ -1,5 +1,3 @@
-"""Settings read once from environment variables (.env locally, real env vars on the server)."""
-
 import os
 
 from dotenv import load_dotenv
@@ -50,11 +48,22 @@ ADZUNA_COUNTRIES = {
 
 
 def is_supported_country(country_code: str | None) -> bool:
-    """True if Adzuna has job data for this two-letter country code."""
+    """Check Adzuna covers a country.
+
+    Args:
+        country_code: two letters, or None.
+
+    Returns:
+        True if it does.
+    """
     return (country_code or "").strip().lower() in ADZUNA_COUNTRIES
 
 
 def supported_countries_text() -> str:
-    """The supported countries as one readable line, for error messages."""
+    """List the supported countries.
+
+    Returns:
+        One readable line.
+    """
     by_name = sorted(ADZUNA_COUNTRIES.items(), key=lambda item: item[1])
     return ", ".join(f"{name} ({code})" for code, name in by_name)

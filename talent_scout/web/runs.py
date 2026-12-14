@@ -1,9 +1,3 @@
-"""Running the graph in the background and working out each run's status.
-
-A run's progress lives here in memory; its pauses and results live in the checkpointer,
-so a paused or finished run is still found after a restart.
-"""
-
 import asyncio
 import logging
 import time
@@ -19,13 +13,13 @@ INTERRUPTED_MESSAGE = "This run was interrupted mid-step; please start a new run
 
 
 class RunError(Exception):
-    """A request that doesn't fit the run: unknown id, or not at that pause."""
-
     def __init__(self, status_code: int, message: str):
         super().__init__(message)
         self.status_code = status_code
 
 
+# A run's progress is kept here in memory; its pauses and results are in the checkpointer, so a paused
+# or finished run is still found after a restart.
 class BackgroundRuns:
     def __init__(self, graph):
         self.graph = graph
@@ -36,7 +30,12 @@ class BackgroundRuns:
         self.lock = asyncio.Lock()  # so one pause can't be answered twice
 
     def start(self, thread_id: str, graph_input: dict | Command) -> None:
-        """Run the graph until its next pause or its end, without making the request wait."""
+        """Run the graph in the background until its next pause or end.
+
+        Args:
+            thread_id: the run.
+            graph_input: the request, or the reply to a pause.
+        """
         self.errors.pop(thread_id, None)
         self.tasks[thread_id] = asyncio.create_task(self.run_until_pause(thread_id, graph_input))
 
@@ -58,8 +57,7 @@ class BackgroundRuns:
             self.finished_at[thread_id] = time.monotonic()
 
     async def forget_old_runs(self) -> None:
-        """Drop runs that finished long ago. In Postgres mode their results stay in the database; in memory
-        mode the checkpoints are the only copy, so they are deleted too."""
+        """Drop long-finished runs from memory; Postgres keeps their state."""
         oldest_kept = time.monotonic() - FINISHED_RUN_KEPT_SECONDS
         forgotten = [thread_id for thread_id, finished in self.finished_at.items() if finished <= oldest_kept]
         for thread_id in forgotten:
@@ -72,7 +70,14 @@ class BackgroundRuns:
                 await self.graph.checkpointer.adelete_thread(thread_id)
 
     async def status(self, thread_id: str) -> dict:
-        """What the run is doing: running, waiting at a pause, done, error or interrupted."""
+        """Say what a run is doing.
+
+        Args:
+            thread_id: the run.
+
+        Returns:
+            The status, with a pause's contents or an error.
+        """
         task = self.tasks.get(thread_id)
         running = task is not None and not task.done()
         snapshot = await self.graph.aget_state(config_for(thread_id))
@@ -101,7 +106,13 @@ class BackgroundRuns:
         return report | {"status": "done"}
 
     async def resume(self, thread_id: str, expected_status: str, reply) -> None:
-        """Answer a pause on the same thread, if the run is waiting at it."""
+        """Answer a pause, if the run is waiting at it.
+
+        Args:
+            thread_id: the run.
+            expected_status: the pause being answered.
+            reply: the answer.
+        """
         async with self.lock:
             status = (await self.status(thread_id))["status"]
             if status != expected_status:
@@ -111,6 +122,14 @@ class BackgroundRuns:
             self.start(thread_id, Command(resume=reply))
 
     async def brief(self, thread_id: str) -> dict:
+        """Get a finished run's brief.
+
+        Args:
+            thread_id: the run.
+
+        Returns:
+            The brief.
+        """
         status = (await self.status(thread_id))["status"]
         if status != "done":
             raise RunError(409, f"There is no brief yet: the run is {status.replace('_', ' ')}.")
@@ -118,7 +137,7 @@ class BackgroundRuns:
         return snapshot.values["brief"]
 
     async def cancel_all(self) -> None:
-        """Stop the background runs when the server shuts down."""
+        """Stop the background runs at shutdown."""
         for task in self.tasks.values():
             task.cancel()
         await asyncio.gather(*self.tasks.values(), return_exceptions=True)

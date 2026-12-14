@@ -1,5 +1,3 @@
-"""Batch analysis: the fan-out, skill names, shares and pay written in posting text."""
-
 import json
 
 import pytest

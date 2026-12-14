@@ -1,5 +1,3 @@
-"""Test data shared by more than one test file."""
-
 from talent_scout.models import ActionPointDraft, BriefDraft, InsightDraft
 
 TEXAS_PLAN = {

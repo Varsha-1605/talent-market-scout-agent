@@ -1,8 +1,3 @@
-"""The brief as readable Markdown (brief.md), plus questions.md. Built from the MarketBrief dict only.
-
-brief.md is for the client: the technical run log stays in brief.json (run_notes).
-"""
-
 from talent_scout.brief_facts import advertised_pay_sentence, format_count, format_money, format_percent
 from talent_scout.brief_rules import MIN_PAY_POSTINGS_FOR_SPREAD
 from talent_scout.market_stats import MAX_EMPLOYERS_LISTED
@@ -13,7 +8,7 @@ SOURCE_LABELS = {"fetched_postings": "postings we analysed", "adzuna_market": "A
 
 
 def confidence_line(entry: dict, with_source: bool = True) -> str:
-    """The italic line under an insight or action point: confidence, count with its basis, source."""
+    """The italic line under an insight or action point."""
     basis = singular_basis(entry["basis"]) if entry["postings"] == 1 else entry["basis"]
     text = f"*Confidence: {entry['confidence']} · {format_count(entry['postings'])} {basis}"
     if with_source:
@@ -98,7 +93,16 @@ def recommendations_markdown(recommendations: dict) -> list[str]:
     return lines
 
 
+# brief.md is for the client, so the technical run log stays in brief.json (run_notes).
 def write_brief_markdown(brief: dict) -> str:
+    """Write the brief as Markdown.
+
+    Args:
+        brief: the finished brief.
+
+    Returns:
+        The Markdown.
+    """
     currency = brief["currency"]
     fetched = brief["fetched_postings"]
     market = brief["market_wide"]
@@ -259,7 +263,14 @@ def method_markdown(method: dict, currency_source: str, currency: str) -> list[s
 
 
 def write_questions_markdown(state: dict) -> str:
-    """The clarifying questions and answers, assumptions, plan edits and approved plan of one run."""
+    """Write one run's questions and approved plan as Markdown.
+
+    Args:
+        state: the graph state.
+
+    Returns:
+        The Markdown.
+    """
     lines = [f"# Questions and answers: {state['request']['role']}, {state['request']['location']}", ""]
     questions = state.get("clarifying_questions") or []
     if not questions:

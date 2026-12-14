@@ -1,5 +1,3 @@
-"""Which postings count: relevant titles, repeated ads and employer names."""
-
 import pytest
 
 from talent_scout.market_stats import top_employers

@@ -1,5 +1,3 @@
-"""Graph nodes. Each takes the state and returns only the fields it changes."""
-
 import asyncio
 import json
 import math
@@ -60,7 +58,6 @@ from talent_scout.wording import count_of, pick_verb
 
 
 def describe_request(request: dict) -> str:
-    """The hiring request as short text for the prompts."""
     lines = [f"Role: {request['role']}", f"Location: {request['location']}"]
     for field in ("seniority", "work_mode", "currency"):
         if request.get(field):
@@ -69,16 +66,21 @@ def describe_request(request: dict) -> str:
 
 
 async def load_preferences(state: dict, *, store: BaseStore | None = None) -> dict:
-    """Load the user's saved preferences from the Store and start the run's counters.
+    """Load saved preferences and start the run's counters.
 
-    A saved seniority fills a request that has none (so it isn't asked again); a saved currency is
-    used by compute_market_stats when the request names none.
+    Args:
+        state: the graph state.
+        store: holds preferences.
+
+    Returns:
+        The state fields that change.
     """
     preferences = await get_preferences(store, state.get("user_id"))
     request = dict(state["request"])
     notes = []
     if preferences:
         notes.append(f"Saved preferences loaded: {', '.join(f'{k} {v}' for k, v in sorted(preferences.items()))}.")
+    # A saved seniority fills the request, so it isn't asked again.
     if not request.get("seniority") and preferences.get("seniority"):
         request["seniority"] = preferences["seniority"]
         notes.append(f"Seniority '{preferences['seniority']}' comes from your saved preference.")
@@ -102,11 +104,7 @@ MAX_CLARIFYING_QUESTIONS = 3
 def add_follow_up_questions(
     questions: list[str], location: str, location_is_broad_area: bool, seniority: str | None
 ) -> list[str]:
-    """Add the standard follow-up questions to an unclear request's questions, up to 3 in total.
-
-    The LLM asks about what made the request unclear; these two are added by rule:
-    whole area or one city (if the location is a state or region), and seniority (if none was given).
-    """
+    """Add the area and seniority questions by rule, up to 3 in total."""
     questions = list(questions)
     if location_is_broad_area:
         questions.append(f"Should I search the whole of {location}, or one city in it (which one)?")
@@ -116,7 +114,14 @@ def add_follow_up_questions(
 
 
 async def check_request(state: dict) -> dict:
-    """Ask the LLM whether the request is clear enough to search for."""
+    """Ask whether the request is clear enough to search.
+
+    Args:
+        state: the graph state.
+
+    Returns:
+        The state fields that change.
+    """
     request = state["request"]
     model = get_structured_model(RequestCheck)
     check: RequestCheck = await model.ainvoke(
@@ -144,12 +149,16 @@ async def check_request(state: dict) -> dict:
 
 
 async def ask_clarifying_questions(state: dict) -> dict:
-    """Pause 1: show the questions, wait for answers, then turn them into a specific request.
+    """Pause 1: ask the questions and read the answers.
 
-    interrupt() stops the run here. When the user resumes with Command(resume=answers),
-    this node runs again from the top and interrupt() returns the answers.
+    Args:
+        state: the graph state.
+
+    Returns:
+        The state fields that change.
     """
     questions = state["clarifying_questions"]
+    # The node runs again from the top on resume, so nothing with a side effect may come before this.
     answers = interrupt({"kind": "questions", "questions": questions})
     paused_seconds = seconds_paused(state)
     if isinstance(answers, str):
@@ -180,13 +189,20 @@ async def ask_clarifying_questions(state: dict) -> dict:
 
 
 def seconds_paused(state: dict) -> float:
-    """All waiting for the user so far, counting the pause that has just ended."""
+    """All waiting so far, including the pause just ended."""
     now = time.time()
     return state.get("paused_seconds", 0.0) + now - state.get("paused_at", now)
 
 
 async def plan_search(state: dict) -> dict:
-    """Ask the LLM for a search plan: title variants, location, date range, target postings."""
+    """Ask the model for a search plan.
+
+    Args:
+        state: the graph state.
+
+    Returns:
+        The state fields that change.
+    """
     request = state["request"]
     resolved = {
         "role": state["role"],
@@ -201,10 +217,13 @@ async def plan_search(state: dict) -> dict:
 
 
 async def review_plan(state: dict) -> dict:
-    """Pause 2: show the plan, then apply the user's approval or edits.
+    """Pause 2: apply the user's approval or edits to the plan.
 
-    interrupt() stops the run; Command(resume={"approved": ..., "edits": {...}}) continues it.
-    Edits that fail the plan's checks are rejected and noted; the rest are applied.
+    Args:
+        state: the graph state.
+
+    Returns:
+        The state fields that change.
     """
     plan = state["search_plan"]
     reply = interrupt({"kind": "plan", "plan": plan})
@@ -231,14 +250,21 @@ async def review_plan(state: dict) -> dict:
 
 
 def route_after_review(state: dict) -> str:
-    """Cancelled at the plan pause -> stop; approved -> fetch."""
+    """Stop a cancelled run, else fetch.
+
+    Args:
+        state: the graph state.
+
+    Returns:
+        The name of the next node.
+    """
     if state.get("error"):
         return "finish_with_error"
     return "fetch_postings"
 
 
 def default_search_calls(plan: dict) -> list[dict]:
-    """Tool calls built from the plan, used only if the model makes no search_jobs call."""
+    """Used only if the model makes no search_jobs call."""
     pages_each = max(1, math.ceil(plan["target_postings"] / RESULTS_PER_PAGE / len(plan["title_variants"])))
     return [
         {
@@ -256,10 +282,7 @@ def default_search_calls(plan: dict) -> list[dict]:
 
 
 def share_out_budget(search_calls: list[dict], calls_left: int) -> list[tuple[dict, int]]:
-    """Give each search_jobs call its share of the remaining Adzuna calls: (args, max_calls).
-
-    Each search gets the pages it asked for (1 to 10) while calls remain; later ones may get 0.
-    """
+    """Each call with its share of the Adzuna calls left."""
     shared = []
     for call in search_calls:
         wanted = max(1, min(int(call["args"].get("pages", 1)), MAX_PAGES_PER_SEARCH))
@@ -270,7 +293,7 @@ def share_out_budget(search_calls: list[dict], calls_left: int) -> list[tuple[di
 
 
 def keep_most_recent(postings: list[dict], limit: int) -> list[dict]:
-    """The `limit` newest postings (by Adzuna's created date), newest first."""
+    """The newest postings, newest first."""
     return sorted(postings, key=lambda posting: posting.get("created") or "", reverse=True)[:limit]
 
 
@@ -279,8 +302,7 @@ ARGUMENTS_FIXED_BY_THE_PLAN = {"where": "location", "country": "country_code", "
 
 
 def keep_searches_to_the_plan(search_calls: list[dict], plan: dict) -> tuple[list[dict], list[str]]:
-    """Set each call's location, country and date range to the plan's, so no search goes beyond what the
-    user approved (or what broadening changed). Returns (calls, a note for each value that was changed)."""
+    """Force each call's location, country and days to the plan's; note changes."""
     kept, notes = [], []
     for call in search_calls:
         args = dict(call["args"])
@@ -300,8 +322,7 @@ HISTOGRAM_CALLS = 1  # kept back from the searches, for compute_market_stats
 
 
 async def choose_searches(plan: dict, calls_left: int) -> tuple[list[dict], list[str]]:
-    """The model decides the search_jobs calls for the plan; Python fills in if it makes none, and keeps
-    every call within the plan. Returns (calls, notes)."""
+    """The model's search calls, or the default ones, kept within the plan."""
     model = get_chat_model().bind_tools([search_jobs])
     situation = f"Approved search plan:\n{json.dumps(plan, indent=2)}\n\nAdzuna calls left: {calls_left}."
     reply = await model.ainvoke([SystemMessage(prompts.FETCH_POSTINGS), HumanMessage(situation)])
@@ -315,7 +336,7 @@ async def choose_searches(plan: dict, calls_left: int) -> tuple[list[dict], list
 
 
 async def run_searches(search_calls: list[dict], calls_left: int, use_cache: bool) -> list[dict | BaseException]:
-    """Run the searches in parallel, each within its share of the call budget."""
+    """Run the searches in parallel."""
     searches = [
         search_jobs.ainvoke({**args, "use_cache": use_cache, "max_calls": share})
         for args, share in share_out_budget(search_calls, calls_left)
@@ -324,7 +345,7 @@ async def run_searches(search_calls: list[dict], calls_left: int, use_cache: boo
 
 
 def add_up_search_reports(reports: list[dict | BaseException]) -> dict:
-    """One total over all searches: postings, job counts by title, call statistics and distinct errors."""
+    """One total over all search reports."""
     totals: dict[str, Any] = {
         "postings": [],
         "counts_by_title": {},
@@ -348,10 +369,7 @@ def add_up_search_reports(reports: list[dict | BaseException]) -> dict:
 
 
 def merge_new_postings(state: dict, new_postings: list[dict], plan: dict) -> tuple[dict, list[str]]:
-    """Add the relevant new postings to the earlier ones, without repeats, keeping at most the target.
-
-    Returns (the state fields that change, notes).
-    """
+    """Add new relevant postings without repeats, up to the target."""
     # Off-title ads are dropped first, so one of them can't stand in for a relevant ad with the same text.
     distinct_new = list({posting["id"]: posting for posting in new_postings}.values())
     relevant_new = [posting for posting in distinct_new if is_relevant(posting["title"], plan["title_variants"])]
@@ -394,13 +412,13 @@ def market_size_note(market_size: int | None, main_title: str, location: str) ->
 
 
 def searched_area(plan: dict) -> str:
-    """The area the postings cover, in words: the plan's location, which broadening may have widened."""
+    """The plan's location in words; broadening may have widened it."""
     country_name = ADZUNA_COUNTRIES.get(plan["country_code"], plan["country_code"])
     return plan["location"] or f"the whole of {country_name}"
 
 
 def last_fetch_notes(state: dict) -> list[str]:
-    """Notes about a widened area or too few postings, written only when no further fetch will follow."""
+    """Notes written only when no further fetch will follow."""
     route = route_after_fetch(state)  # the same rule the graph routes by
     notes = []
     if route in ("enough", "continue_with_few") and state["search_plan"]["location"] != state["location"]:
@@ -416,7 +434,14 @@ def last_fetch_notes(state: dict) -> list[str]:
 
 
 async def fetch_postings(state: dict) -> dict:
-    """Search Adzuna for the plan's titles and add the relevant postings to those already found."""
+    """Search Adzuna and keep the relevant postings.
+
+    Args:
+        state: the graph state.
+
+    Returns:
+        The state fields that change.
+    """
     plan = state["search_plan"]
     main_title = plan["title_variants"][0]
     use_cache = state["request"].get("use_cache", USE_CACHE)
@@ -453,7 +478,7 @@ MIN_DAYS_FOR_RECENCY = 15  # a window of 14 days or less says nothing about how 
 
 
 def recency_note(state: dict) -> str | None:
-    """Why the posting dates can't be read as a finding, or None if they can."""
+    """Why posting dates say nothing about hiring pace, or None."""
     if state.get("postings_trimmed"):
         return "Not reported: only the most recent postings were kept, so their dates don't show the hiring pace."
     days = state["search_plan"].get("max_days_old")
@@ -463,12 +488,15 @@ def recency_note(state: dict) -> str | None:
 
 
 async def compute_market_stats(state: dict) -> dict:
-    """All market numbers, in plain Python: pay, recency, top employers, and Adzuna's market-wide data.
+    """Compute pay, recency, employers and market-wide figures.
 
-    This runs once, after the last fetch, so the salary histogram is fetched here: it covers the same
-    area as the final postings, even if the search was widened.
-    Numbers from our fetched postings and Adzuna's market-wide numbers are kept in separate sections.
+    Args:
+        state: the graph state.
+
+    Returns:
+        The state fields that change.
     """
+    # Runs once, after the last fetch, so the histogram covers the same area as the final postings.
     request = state["request"]
     country = state["search_plan"]["country_code"]
     saved = (state.get("preferences") or {}).get("currency")
@@ -536,7 +564,14 @@ BATCH_SIZE = 50
 
 
 def send_batches(state: dict) -> list[Send]:
-    """Fan-out: one Send per 50 postings, so analyse_batch runs on every batch in parallel."""
+    """Split the postings into parallel batches.
+
+    Args:
+        state: the graph state.
+
+    Returns:
+        One Send per batch.
+    """
     postings = state["postings"]
     return [
         Send(
@@ -554,7 +589,7 @@ def send_batches(state: dict) -> list[Send]:
 
 
 async def analyse_postings(postings: list[dict]) -> dict[str, dict]:
-    """One model call over some postings: posting id -> analysis, only for ids that were sent."""
+    """One model call; returns analyses by posting id."""
     model = get_structured_model(BatchAnalysis, use_fast_model=ANALYSIS_USES_FAST_MODEL)
     result: BatchAnalysis = await model.ainvoke(
         [SystemMessage(prompts.ANALYSE_BATCH), HumanMessage(json.dumps(postings, ensure_ascii=False))]
@@ -564,9 +599,14 @@ async def analyse_postings(postings: list[dict]) -> dict[str, dict]:
 
 
 async def analyse_batch(batch: dict) -> dict:
-    """One batch (runs in parallel with the others): the model reads skills, work mode,
-    seniority and any written pay from each posting. Postings the model leaves out are sent
-    once more on their own; any still missing are counted. A failed batch is reported, not raised."""
+    """Read skills, work mode, seniority and pay from one batch.
+
+    Args:
+        batch: the batch number and its postings.
+
+    Returns:
+        The batch's results; a failure is reported in them.
+    """
     number = batch["batch_number"]
     try:
         analyses = await analyse_postings(batch["postings"])
@@ -595,9 +635,14 @@ async def analyse_batch(batch: dict) -> dict:
 
 
 async def merge_batch_results(state: dict) -> dict:
-    """Merge all batches (collected by the batch_results reducer) and compute, in Python:
-    skill counts, work-mode and seniority shares, requested matches, and the pay stats
-    (Adzuna pay plus pay written in the posting text, when its quote checks out)."""
+    """Combine the batches into skill, share and pay statistics.
+
+    Args:
+        state: the graph state.
+
+    Returns:
+        The state fields that change.
+    """
     analyses: dict[str, dict] = {}
     notes: list[str] = []
     for batch in sorted(state.get("batch_results", []), key=lambda batch: batch["batch_number"]):
@@ -662,8 +707,7 @@ async def merge_batch_results(state: dict) -> dict:
 
 
 async def group_skill_names(skills_per_posting: list[list[str]]) -> tuple[dict[str, str], list[str]]:
-    """Decide one display name per skill: Python matching keys first, then the model groups
-    synonyms, and Python checks its groups. Returns (matching key -> display name, notes)."""
+    """Choose one display name per skill, checking the model's synonym groups."""
     by_key = names_by_key(skills_per_posting)  # e.g. "nodejs" -> "Node.js"
     names = sorted(by_key.values())
     notes: list[str] = []
@@ -695,11 +739,7 @@ async def group_skill_names(skills_per_posting: list[list[str]]) -> tuple[dict[s
 
 
 async def compute_pay_with_posting_text(state: dict, analyses: dict) -> tuple[dict, int, int]:
-    """Pay stats over all postings. Adzuna's real pay comes first; for a posting without it,
-    pay written in its text is used only if the quote is found word for word and Python can parse it.
-
-    Returns (pay stats, quotes accepted, quotes rejected).
-    """
+    """Pay statistics, adding pay quoted in the ad where Adzuna gives none."""
     market_stats = state["market_stats"]
     currency = market_stats["currency"]
     local_currency = market_stats["local_currency"]
@@ -739,23 +779,31 @@ MAX_BROADEN_ATTEMPTS = 2
 
 
 def postings_needed(state: dict) -> int:
-    """How many postings count as enough: 30, or the plan's target when the user asked for fewer."""
+    """Say how many postings count as enough.
+
+    Args:
+        state: the graph state.
+
+    Returns:
+        The number.
+    """
     target = (state.get("search_plan") or {}).get("target_postings", MIN_RELEVANT_POSTINGS)
     return min(MIN_RELEVANT_POSTINGS, target)
 
 
 def route_after_fetch(state: dict) -> str:
-    """Enough-postings decision after each fetch.
+    """Decide what follows a fetch.
 
-    enough            -> at least postings_needed(), analyse them
-    fail              -> 0 postings and Adzuna errors (broadening cannot fix an outage or a bad key),
-                         or 0 postings with no attempts or calls left
-    broaden           -> too few, with broadening attempts and Adzuna calls left
-    continue_with_few -> too few but nothing left to try; analyse what we have
+    Args:
+        state: the graph state.
+
+    Returns:
+        "enough", "broaden", "continue_with_few" or "fail".
     """
     count = len(state.get("postings", []))
     if count >= postings_needed(state):
         return "enough"
+    # Broadening cannot fix an outage or a bad key.
     if count == 0 and state.get("fetch_errors"):
         return "fail"
     can_broaden = (
@@ -770,7 +818,14 @@ def route_after_fetch(state: dict) -> str:
 
 
 async def broaden_search(state: dict) -> dict:
-    """Ask the LLM to widen the plan: attempt 1 widens dates and titles, attempt 2 also widens the location."""
+    """Ask the model to widen the search plan.
+
+    Args:
+        state: the graph state.
+
+    Returns:
+        The state fields that change.
+    """
     plan = state["search_plan"]
     attempt = state.get("broaden_attempts", 0) + 1
     situation = (
@@ -793,7 +848,14 @@ async def broaden_search(state: dict) -> dict:
 
 
 async def finish_with_error(state: dict) -> dict:
-    """End the run with a clear message instead of a brief."""
+    """End the run with a clear message.
+
+    Args:
+        state: the graph state.
+
+    Returns:
+        The state fields that change.
+    """
     if state.get("error"):
         return {}
     if not is_supported_country(state.get("country_code")):
@@ -820,11 +882,15 @@ async def finish_with_error(state: dict) -> dict:
 
 
 def route_after_check(state: dict) -> str:
-    """Clarify decision: unclear -> ask, unsupported country -> error, clear -> plan.
+    """Route on whether the request is clear and supported.
 
-    An unclear request is asked about first, because its country is only a guess (e.g. "Georgia");
-    route_after_clarify checks the country once the answers are in.
+    Args:
+        state: the graph state.
+
+    Returns:
+        The name of the next node.
     """
+    # An unclear request is asked about first, because its country is only a guess (e.g. "Georgia").
     if not state.get("request_is_clear"):
         return "ask_clarifying_questions"
     if not is_supported_country(state.get("country_code")):
@@ -833,7 +899,14 @@ def route_after_check(state: dict) -> str:
 
 
 def route_after_clarify(state: dict) -> str:
-    """After the answers: the country may have changed, so check it again."""
+    """Check the country again after the answers.
+
+    Args:
+        state: the graph state.
+
+    Returns:
+        The name of the next node.
+    """
     if not is_supported_country(state.get("country_code")):
         return "finish_with_error"
     return "plan_search"

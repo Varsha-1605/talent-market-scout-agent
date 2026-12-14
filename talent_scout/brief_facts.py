@@ -1,13 +1,3 @@
-"""Everything the brief says with a number is built here, in Python, before the model writes a word.
-
-- format_*(): numbers formatted exactly as the brief prints them.
-- build_facts(): numbered facts, each with its statement, count, basis, confidence and source.
-- recommend_*(): the structured recommendations (job title, salary band, lead skills).
-- data_limits(): what the data can't say, for the "Data limits" section.
-- outlook_signals(): the outlook's signals, each with value, level, thresholds and source.
-- check_numbers_in_text(): the number check on the model's draft.
-"""
-
 import re
 
 from talent_scout.brief_rules import (
@@ -42,7 +32,15 @@ MARKET = "adzuna_market"
 
 
 def format_money(amount: float, currency: str) -> str:
-    """INR in lakh ("₹12.5 lakh"); other currencies to the nearest thousand ("$95,000")."""
+    """Write an amount the way the brief prints it.
+
+    Args:
+        amount: the figure.
+        currency: "INR" or "USD".
+
+    Returns:
+        Lakh for INR, else thousands, e.g. "$95,000".
+    """
     if currency == "INR":
         lakh = round(amount / 100_000, 1)
         return f"₹{lakh:g} lakh"
@@ -52,7 +50,7 @@ def format_money(amount: float, currency: str) -> str:
 
 
 def format_range(low: float, high: float, currency: str) -> str:
-    """ "₹18–26 lakh", "$95,000–$120,000", or the single value when both ends print the same."""
+    """A money range, or one value when both ends print the same."""
     low_text, high_text = format_money(low, currency), format_money(high, currency)
     if low_text == high_text:
         return low_text
@@ -62,28 +60,57 @@ def format_range(low: float, high: float, currency: str) -> str:
 
 
 def advertised_pay_sentence(ranges: list[dict], currency: str) -> str:
-    """Each posting's own pay, e.g. "1 posting discloses pay: ₹18–26 lakh a year."."""
+    """Describe each posting's own pay range.
+
+    Args:
+        ranges: low and high of each posting.
+        currency: "INR" or "USD".
+
+    Returns:
+        One sentence.
+    """
     listed = " and ".join(format_range(entry["low"], entry["high"], currency) for entry in ranges)
     return f"{count_of(len(ranges), 'posting')} {pick_verb(len(ranges), 'discloses', 'disclose')} pay: {listed} a year."
 
 
 def format_percent(share: float) -> str:
-    """Whole percentages: "42%"."""
+    """Write a share as a whole percentage.
+
+    Args:
+        share: between 0 and 1.
+
+    Returns:
+        E.g. "42%".
+    """
     return f"{round(share * 100)}%"
 
 
 def format_count(count: int) -> str:
-    """Counts with commas: "1,234"."""
+    """Write a count with commas.
+
+    Args:
+        count: the number.
+
+    Returns:
+        E.g. "1,234".
+    """
     return f"{count:,}"
 
 
 def display_role(role: str) -> str:
-    """ "software engineer" -> "Software Engineer"; a role with its own capitals ("BI Analyst") is kept as written."""
+    """Capitalise a role typed in lower case.
+
+    Args:
+        role: the role as written.
+
+    Returns:
+        The role for headings.
+    """
     return role if any(char.isupper() for char in role) else role.title()
 
 
 def stated_counts(shares: dict | None) -> dict[str, int]:
-    """Postings per stated value (work mode or seniority), without "unknown"."""
+    """Postings per stated work mode or seniority, without "unknown"."""
     return {value: entry["postings"] for value, entry in (shares or {}).items() if value != "unknown"}
 
 
@@ -104,8 +131,14 @@ def add_fact(
 
 
 def build_facts(state: dict) -> list[dict]:
-    """The numbered facts the model may use: market findings only. Facts about our data extract
-    (how many postings name a skill) go to data_limits() instead. Market-wide and fetched facts stay separate."""
+    """List the numbered facts the model may use.
+
+    Args:
+        state: the graph state.
+
+    Returns:
+        The facts.
+    """
     stats = state["market_stats"]
     fetched = stats["fetched_postings"]
     currency = stats["currency"]
@@ -257,7 +290,16 @@ HISTOGRAM_NOTE = (
 
 
 def histogram_bracket(buckets: list[dict], index: int, currency: str) -> str:
-    """A histogram bracket as words: "up to ₹10 lakh", "$100,000 to $120,000", "$140,000 and above"."""
+    """Put one salary histogram bracket into words.
+
+    Args:
+        buckets: the histogram brackets, lowest first.
+        index: which bracket.
+        currency: "INR" or "USD".
+
+    Returns:
+        E.g. "$100,000 to $120,000".
+    """
     low = buckets[index]["from"]
     if index + 1 == len(buckets):
         return f"{format_money(low, currency)} and above"
@@ -266,11 +308,13 @@ def histogram_bracket(buckets: list[dict], index: int, currency: str) -> str:
 
 
 def seniority_sentence(state: dict) -> dict | None:
-    """The seniority finding, written by Python from a fixed template (the model never writes about seniority).
+    """Write the seniority finding from a fixed template.
 
-    Requested: "Only 13 of the 212 postings that state a level (6%) are mid-level, the level you asked for."
-    Not requested: "Of the 24 postings that state a level, 21 (88%) are senior." (only with 15 or more stated)
-    Returns the sentence with its count and confidence, or None.
+    Args:
+        state: the graph state.
+
+    Returns:
+        The sentence with its count and confidence, or None.
     """
     stated = stated_counts(state.get("seniority_shares"))
     total = sum(stated.values())
@@ -305,9 +349,17 @@ def seniority_sentence(state: dict) -> dict | None:
 
 
 def recommend_job_title(state: dict) -> dict:
-    """The title variant of the approved plan that most analysed postings use; the main title (the first)
-    wins a tie. Titles added later by broadening were not approved, so they are not recommended."""
+    """Pick the planned title most postings use.
+
+    Args:
+        state: the graph state.
+
+    Returns:
+        The job title recommendation.
+    """
     postings = state["postings"]
+    # Titles added later by broadening were not approved, so they are not recommended.
+    # The main title (the first) wins a tie.
     variants = (state.get("approved_plan") or state["search_plan"])["title_variants"]
     main_title = variants[0]
     counts = {variant: sum(1 for p in postings if is_relevant(p["title"], [variant])) for variant in variants}
@@ -334,8 +386,7 @@ def recommend_job_title(state: dict) -> dict:
 
 
 def seniority_caveat(state: dict) -> str | None:
-    """If the request named a seniority and most postings that state a level are another level, say which
-    way the band is likely off."""
+    """Says which way the band is likely off when most postings are another level."""
     requested = seniority_level(state.get("seniority"))
     stated = stated_counts(state.get("seniority_shares"))
     total = sum(stated.values())
@@ -352,8 +403,14 @@ def seniority_caveat(state: dict) -> str | None:
 
 
 def recommend_salary_band(state: dict) -> dict:
-    """Recommended (Medium or High confidence) or indicative (Low) band, from fetched postings only;
-    with fewer than 3 disclosing postings, their advertised ranges instead of a band."""
+    """Recommend a salary band from disclosed pay.
+
+    Args:
+        state: the graph state.
+
+    Returns:
+        The salary band recommendation.
+    """
     band = choose_salary_band(state["market_stats"]["fetched_postings"]["pay"])
     currency = state["market_stats"]["currency"]
     if not band["available"]:
@@ -397,7 +454,14 @@ def recommend_salary_band(state: dict) -> dict:
 
 
 def recommend_lead_skills(state: dict) -> dict:
-    """Top 3-5 skills by posting count, only if at least 15 postings name a concrete skill."""
+    """Pick the skills to lead the job description with.
+
+    Args:
+        state: the graph state.
+
+    Returns:
+        The lead skills recommendation.
+    """
     naming = state.get("postings_with_skills", 0)
     analysed = state.get("postings_analysed", len(state["postings"]))
     skills = [s for s in state.get("skill_counts", []) if s["postings"] >= MIN_POSTINGS_FOR_SKILL_FACT][
@@ -427,7 +491,14 @@ def recommend_lead_skills(state: dict) -> dict:
 
 
 def data_limits(state: dict) -> list[str]:
-    """What the data can't say, in plain words. Python only: no model."""
+    """Say what the data cannot tell.
+
+    Args:
+        state: the graph state.
+
+    Returns:
+        Plain sentences.
+    """
     analysed = state.get("postings_analysed", len(state["postings"]))
     work_modes = sum(stated_counts(state.get("work_mode_shares")).values())
     levels = sum(stated_counts(state.get("seniority_shares")).values())
@@ -462,7 +533,14 @@ def data_limits(state: dict) -> list[str]:
 
 
 def outlook_signals(state: dict) -> tuple[dict, list[dict]]:
-    """The outlook's signals: levels for decide_outlook(), and a readable list with value, thresholds and source."""
+    """Measure the outlook's signals.
+
+    Args:
+        state: the graph state.
+
+    Returns:
+        The level of each signal, and a readable list of them.
+    """
     stats = state["market_stats"]
     market_size = stats["adzuna_market"].get("market_size")
     pay = stats["fetched_postings"]["pay"]
@@ -503,7 +581,14 @@ def outlook_signals(state: dict) -> tuple[dict, list[dict]]:
 
 
 def required_outlook_values(state: dict) -> list[str]:
-    """The values the outlook reason must cite: market size, and the pay spread (or disclosed count if unknown)."""
+    """List the values the outlook reason must cite.
+
+    Args:
+        state: the graph state.
+
+    Returns:
+        The values as text.
+    """
     stats = state["market_stats"]
     pay = stats["fetched_postings"]["pay"]
     values = []
@@ -517,7 +602,15 @@ def required_outlook_values(state: dict) -> list[str]:
 
 
 def fallback_outlook_reason(state: dict, label: str) -> str:
-    """Python's own reason, used only if the model's reason fails the checks twice."""
+    """Write the outlook reason when the model's fails its checks.
+
+    Args:
+        state: the graph state.
+        label: the outlook label.
+
+    Returns:
+        One sentence.
+    """
     stats = state["market_stats"]
     pay = stats["fetched_postings"]["pay"]
     size = stats["adzuna_market"].get("market_size")
@@ -547,13 +640,27 @@ def number_value(token: str) -> float:
 
 
 def allowed_numbers(texts: list[str]) -> set[float]:
-    """Every number written in the facts and outlook signals (values and thresholds)."""
+    """Collect every number the model may repeat.
+
+    Args:
+        texts: the facts and signals.
+
+    Returns:
+        The numbers.
+    """
     return {number_value(token) for text in texts for token in numbers_in(text)}
 
 
 def check_numbers_in_text(text: str, allowed: set[float]) -> list[str]:
-    """Numbers in the text that are not in the facts. Small counting numbers (0-10) are always allowed,
-    so "top 5" and ranges like "2–3" pass."""
+    """Find numbers that are not in the facts.
+
+    Args:
+        text: the model's text.
+        allowed: numbers from the facts.
+
+    Returns:
+        The unknown numbers; 0 to 10 always pass.
+    """
     return [
         token
         for token in numbers_in(text)

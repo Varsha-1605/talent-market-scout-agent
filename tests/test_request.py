@@ -1,5 +1,3 @@
-"""Checking the request: routing, clarifying questions and supported countries."""
-
 import pytest
 from pydantic import ValidationError
 

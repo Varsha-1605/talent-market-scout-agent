@@ -1,12 +1,3 @@
-"""Live check of retry and fallback in get_structured_model (real OpenAI calls).
-
-The main model name is replaced, for this test only, by one that doesn't exist. The chain should
-retry it, then fall back to the fast model and still return a valid RequestCheck.
-
-Skipped by default. Run with:
-    RUN_LIVE_TESTS=1 uv run pytest tests/test_fallback_live.py -v -s
-"""
-
 import os
 
 import pytest
@@ -16,6 +7,7 @@ from talent_scout import llm
 from talent_scout.nodes import check_request
 from talent_scout.settings import FAST_MODEL_NAME
 
+# Real OpenAI calls. Run with: RUN_LIVE_TESTS=1 uv run pytest tests/test_fallback_live.py -v -s
 pytestmark = pytest.mark.skipif(os.getenv("RUN_LIVE_TESTS") != "1", reason="live test: set RUN_LIVE_TESTS=1")
 
 WRONG_MODEL_NAME = "gpt-model-that-does-not-exist"

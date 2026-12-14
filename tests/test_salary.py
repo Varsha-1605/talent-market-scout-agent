@@ -1,5 +1,3 @@
-"""Reading salaries: annual amounts, currency conversion and pay written as text."""
-
 import pytest
 
 from talent_scout.salary import default_currency, normalise_salary, parse_pay_quote, quote_appears_in_posting

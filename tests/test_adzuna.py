@@ -1,8 +1,3 @@
-"""The Adzuna client (retries, cache, parallel cap) and the search tool's call budget.
-
-No real network: httpx.MockTransport answers every request.
-"""
-
 import asyncio
 import json
 import time

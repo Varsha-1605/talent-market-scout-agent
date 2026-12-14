@@ -1,5 +1,3 @@
-"""Fetching postings: the call budget, keeping the newest, and when to broaden the search."""
-
 from types import SimpleNamespace
 
 import pytest

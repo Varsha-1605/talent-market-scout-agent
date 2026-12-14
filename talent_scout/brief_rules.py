@@ -1,10 +1,6 @@
-"""Confidence tags, the salary band and the hiring outlook: fixed rules in plain Python.
-
-The thresholds are the constants below. They are judgement calls, not calibrated against hiring outcomes.
-"""
-
 from talent_scout.wording import count_of
 
+# The thresholds are judgement calls, not calibrated against hiring outcomes.
 # Confidence tags: how many postings stand behind an insight.
 HIGH_CONFIDENCE_MIN_POSTINGS = 50
 MEDIUM_CONFIDENCE_MIN_POSTINGS = 15
@@ -25,7 +21,14 @@ CONFIDENCE_ORDER = ["Low", "Medium", "High"]
 
 
 def confidence_for(posting_count: int) -> str:
-    """High: 50 or more postings behind the insight; Medium: 15-49; Low: fewer than 15."""
+    """Tag confidence by the number of postings.
+
+    Args:
+        posting_count: postings behind it.
+
+    Returns:
+        "High", "Medium" or "Low".
+    """
     if posting_count >= HIGH_CONFIDENCE_MIN_POSTINGS:
         return "High"
     if posting_count >= MEDIUM_CONFIDENCE_MIN_POSTINGS:
@@ -34,34 +37,61 @@ def confidence_for(posting_count: int) -> str:
 
 
 def cap_at_medium(confidence: str) -> str:
+    """Lower High to Medium.
+
+    Args:
+        confidence: the tag.
+
+    Returns:
+        The capped tag.
+    """
     return "Medium" if confidence == "High" else confidence
 
 
 def lowest_confidence(confidences: list[str]) -> str:
+    """Take the weakest of several tags.
+
+    Args:
+        confidences: the tags.
+
+    Returns:
+        The lowest tag.
+    """
     return min(confidences, key=CONFIDENCE_ORDER.index)
 
 
 def cap_pay_confidence(confidence: str, pay_spread: float | None) -> str:
-    """A pay insight is capped at Medium when the pay spread is wide."""
+    """Capped at Medium when the pay spread is wide."""
     if pay_spread is not None and pay_spread >= WIDE_PAY_SPREAD:
         return cap_at_medium(confidence)
     return confidence
 
 
 def cap_skill_confidence(confidence: str, share: float) -> str:
-    """A skill insight is capped at Medium when under 20% of postings ask for the skill."""
+    """Cap a skill's confidence when few postings ask for it.
+
+    Args:
+        confidence: the tag.
+        share: share of postings asking for the skill.
+
+    Returns:
+        The capped tag.
+    """
     if share < MIN_SKILL_SHARE_FOR_HIGH:
         return cap_at_medium(confidence)
     return confidence
 
 
 def choose_salary_band(pay: dict | None) -> dict:
-    """The recommended band: always the 25th-75th percentile of fetched postings that disclose real pay.
+    """Build the salary band from disclosed pay.
 
-    With fewer than 3 such postings there is no band ("advertised_ranges" holds their own pay instead).
-    Adzuna's market-wide histogram is never used here. Returns the band, its confidence and,
-    for thin data, a note for the run notes.
+    Args:
+        pay: the pay statistics.
+
+    Returns:
+        The band, its confidence and a thin-data note.
     """
+    # Only disclosed pay from fetched postings is used, never Adzuna's market-wide histogram.
     pay = pay or {}
     disclosed = pay.get("disclosed", 0)
     if not disclosed:
@@ -106,6 +136,14 @@ def choose_salary_band(pay: dict | None) -> dict:
 
 
 def demand_level(market_size: int | None) -> str:
+    """Rate demand from the open-job count.
+
+    Args:
+        market_size: open jobs, or None.
+
+    Returns:
+        The demand level.
+    """
     if market_size is None:
         return "unknown"
     if market_size >= HIGH_DEMAND_MARKET_SIZE:
@@ -116,6 +154,15 @@ def demand_level(market_size: int | None) -> str:
 
 
 def spread_level(pay_spread: float | None, disclosed: int) -> str:
+    """Rate how widely pay varies.
+
+    Args:
+        pay_spread: middle 50% over the median.
+        disclosed: disclosed salaries.
+
+    Returns:
+        The spread level.
+    """
     if pay_spread is None or disclosed < MIN_PAY_POSTINGS_FOR_SPREAD:
         return "unknown"
     if pay_spread >= WIDE_PAY_SPREAD:
@@ -126,10 +173,13 @@ def spread_level(pay_spread: float | None, disclosed: int) -> str:
 
 
 def decide_outlook(signals: dict) -> str:
-    """Exactly one label, checked in this order:
-    1. Hard to fill: high demand and a wide pay spread.
-    2. Favourable: low demand and a pay spread that is not wide (narrow, normal or unknown).
-    3. Competitive: everything else.
+    """Choose the outlook label.
+
+    Args:
+        signals: the level of demand and pay spread.
+
+    Returns:
+        "Hard to fill", "Favourable" or "Competitive".
     """
     if signals["demand"] == "high" and signals["pay_spread"] == "wide":
         return "Hard to fill"

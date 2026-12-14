@@ -1,14 +1,9 @@
-"""The graph state: every field the nodes read or write.
-
-Values are plain dicts and lists (not Pydantic objects) so the checkpointer
-can save them as JSON. Fields with a reducer (operator.add) collect entries
-from every node instead of being overwritten.
-"""
-
 import operator
 from typing import Annotated, TypedDict
 
 
+# Values are plain dicts and lists, not Pydantic objects, so the checkpointer can save them as JSON.
+# Fields with a reducer (operator.add) collect entries from every node instead of being overwritten.
 class AgentState(TypedDict, total=False):
     # Input
     request: dict  # HiringRequest as a dict: role, location, seniority, work_mode, currency, use_cache

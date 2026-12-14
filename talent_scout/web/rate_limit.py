@@ -1,5 +1,3 @@
-"""Daily limits on started runs, per IP and in total, counted in the Store. They protect the API budget."""
-
 import asyncio
 from datetime import UTC, datetime
 
@@ -16,7 +14,14 @@ class RunLimiter:
         self.lock = asyncio.Lock()  # so two requests can't both take the last run
 
     async def count_run(self, ip: str) -> str | None:
-        """Count one new run. Returns None if allowed, else why not (and counts nothing)."""
+        """Count one new run if the daily limits allow it.
+
+        Args:
+            ip: the caller's address.
+
+        Returns:
+            None if allowed, else why not.
+        """
         namespace = ("rate_limits", datetime.now(UTC).date().isoformat())
         async with self.lock:
             total = await self.runs_so_far(namespace, "total")

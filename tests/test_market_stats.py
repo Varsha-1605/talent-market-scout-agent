@@ -1,5 +1,3 @@
-"""Market numbers: pay statistics, recency, employers, the histogram and exchange rates."""
-
 import statistics
 from datetime import UTC, datetime, timedelta
 

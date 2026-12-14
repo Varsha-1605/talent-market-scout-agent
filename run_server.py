@@ -1,9 +1,3 @@
-"""Starts the web server.
-
-uv run run_server.py                      # http://127.0.0.1:8000
-uv run run_server.py --host 0.0.0.0       # reachable from other machines (e.g. in a container)
-"""
-
 import argparse
 
 import uvicorn
@@ -13,6 +7,7 @@ from talent_scout.web.app import create_app
 
 
 def main() -> None:
+    """Start the web server."""
     parser = argparse.ArgumentParser(description="Talent Market Scout web server")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8000)

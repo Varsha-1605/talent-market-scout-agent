@@ -1,5 +1,3 @@
-"""The last two nodes: decide_outlook (Python rule) and write_brief (facts -> draft -> checks -> assembly)."""
-
 import re
 import time
 from datetime import UTC, datetime
@@ -48,10 +46,13 @@ MARKET_PAY_CAVEAT = "Adzuna's market-wide salary data includes its own salary es
 
 
 async def decide_outlook(state: dict) -> dict:
-    """Exactly one hiring outlook, decided by the fixed rule in brief_rules.decide_outlook (the model only explains it).
+    """Label the hiring outlook and its confidence by fixed rules.
 
-    Its confidence follows the number of postings analysed, with the same thresholds as the insights,
-    and is at most Medium when a signal is unknown.
+    Args:
+        state: the graph state.
+
+    Returns:
+        The state fields that change.
     """
     levels, signals = outlook_signals(state)
     label = brief_rules.decide_outlook(levels)
@@ -78,7 +79,7 @@ async def decide_outlook(state: dict) -> dict:
 
 
 def low_confidence_reason(state: dict) -> str:
-    """The reason for a Low-confidence outlook, written by Python so that it always says so."""
+    """Python writes it, so a Low-confidence outlook always says so."""
     outlook = state["outlook"]
     evidence = f"only {count_of(outlook['postings'], 'posting')}"
     market_size = state["market_stats"]["adzuna_market"].get("market_size")
@@ -119,7 +120,7 @@ def brief_prompt_input(state: dict, facts: list[dict], recommendations: dict) ->
 
 
 def draft_problems(draft: BriefDraft, allowed: set[float], required: list[str]) -> dict[str, list[str]]:
-    """Per part of the draft: numbers not in the facts; for the outlook reason, also actual values it fails to cite."""
+    """Numbers not in the facts, and required values the outlook reason leaves out, per part."""
     parts = {"summary": draft.summary, "outlook_reason": draft.outlook_reason}
     parts.update({f"insight {n}": insight.text for n, insight in enumerate(draft.insights, start=1)})
     parts.update({f"action point {n}": point.text for n, point in enumerate(draft.action_points, start=1)})
@@ -132,14 +133,14 @@ def draft_problems(draft: BriefDraft, allowed: set[float], required: list[str]) 
 
 
 def assemble_summary(model_summary: str, seniority: dict | None) -> str:
-    """The model's 2 sentences on demand and pay, plus Python's seniority sentence when a seniority was requested."""
+    """The model's summary, plus the seniority sentence when a level was asked for."""
     if seniority and seniority["requested"]:
         return f"{model_summary.strip()} {seniority['text']}"
     return model_summary.strip()
 
 
 def fallback_summary(facts: list[dict]) -> str:
-    """Python's own 2 sentences (demand, then pay), used if the model's summary fails the checks."""
+    """Python's own summary, used if the model's fails the checks."""
     by_topic = {fact["topic"]: fact["statement"] for fact in facts}
     return f"{by_topic.get('demand', 'Adzuna gave no market-wide count of open jobs.')} {by_topic['pay_disclosure']}"
 
@@ -160,7 +161,7 @@ def cited_facts(fact_ids: list[int], facts_by_id: dict) -> list[dict]:
 
 
 def add_evidence(text: str, used: list[dict]) -> dict:
-    """Text plus the confidence (lowest of its facts), count and basis (its main, first-cited fact), and sources."""
+    """The text with its confidence, count and sources."""
     return {
         "text": text,
         "confidence": lowest_confidence([fact["confidence"] for fact in used]),
@@ -174,10 +175,7 @@ def add_evidence(text: str, used: list[dict]) -> dict:
 async def draft_and_check(
     state: dict, facts: list[dict], recommendations: dict
 ) -> tuple[BriefDraft, dict[str, list[str]], list[str]]:
-    """Ask the model for the draft and check its numbers; ask once more if the check fails.
-
-    Returns (draft, problems still left per part of the draft, notes).
-    """
+    """The draft, the problems still left and notes; the model is asked once more if needed."""
     outlook = state["outlook"]
     allowed = allowed_numbers(
         [fact["statement"] for fact in facts] + [f"{s['value']} {s['thresholds']}" for s in outlook["signals"]]
@@ -213,15 +211,14 @@ async def draft_and_check(
 
 
 def python_writes_reason(outlook: dict) -> bool:
-    """True when confidence is Low or a signal is unknown: the model can't compare an unknown value
-    with a threshold."""
+    """True when confidence is Low or a signal is unknown."""
     return outlook["confidence"] == "Low" or bool(outlook.get("confidence_note"))
 
 
 def keep_action_points(
     draft: BriefDraft, facts_by_id: dict, problems: dict[str, list[str]]
 ) -> tuple[list[dict], list[str]]:
-    """The action points that pass the number check and rest on enough postings, plus a note per one dropped."""
+    """The action points that pass the checks, and a note per one dropped."""
     action_points, notes = [], []
     for number, point in enumerate(draft.action_points, start=1):
         used = cited_facts(point.fact_ids, facts_by_id)
@@ -244,7 +241,7 @@ def keep_action_points(
 def keep_insights(
     draft: BriefDraft, facts_by_id: dict, problems: dict[str, list[str]], used_by_action_points: set[int]
 ) -> tuple[list[dict], list[str]]:
-    """The insights that pass the checks, each with its evidence, plus a note per one dropped."""
+    """The insights that pass the checks, and a note per one dropped."""
     insights, notes = [], []
     for number, insight in enumerate(draft.insights, start=1):
         used = cited_facts(insight.fact_ids, facts_by_id)
@@ -267,7 +264,7 @@ def keep_insights(
 
 
 def add_missing_topics(insights: list[dict], facts: list[dict], used_by_action_points: set[int]) -> list[str]:
-    """Add an insight for each must-cover fact the draft left out. Returns a note per one added."""
+    """Add any must-cover fact the draft left out."""
     covered = {fact_id for insight in insights for fact_id in insight["fact_ids"]} | used_by_action_points
     notes = []
     for fact in facts:
@@ -279,7 +276,7 @@ def add_missing_topics(insights: list[dict], facts: list[dict], used_by_action_p
 
 
 def choose_outlook_reason(state: dict, draft: BriefDraft, problems: dict[str, list[str]]) -> tuple[str, list[str]]:
-    """The model's reason, or Python's when confidence is Low, a signal is unknown or the checks failed."""
+    """The model's reason, or Python's when the model's can't be used."""
     outlook = state["outlook"]
     if outlook["confidence"] == "Low":
         return low_confidence_reason(state), []
@@ -292,7 +289,14 @@ def choose_outlook_reason(state: dict, draft: BriefDraft, problems: dict[str, li
 
 
 async def write_brief(state: dict) -> dict:
-    """Facts (Python) -> draft (model) -> number check, one re-ask -> drop what still fails -> assemble (Python)."""
+    """Write the finished brief and check its numbers.
+
+    Args:
+        state: the graph state.
+
+    Returns:
+        The state fields that change.
+    """
     facts = build_facts(state)
     facts_by_id = {fact["id"]: fact for fact in facts}
     recommendations: dict[str, Any] = {
@@ -330,7 +334,6 @@ async def write_brief(state: dict) -> dict:
 def assemble_brief(
     state: dict, facts: list[dict], recommendations: dict, insights: list[dict], text: dict, notes: list[str]
 ) -> dict:
-    """Put the checked parts and Python's own numbers into the finished brief."""
     run_time = time.time() - state["run_started_at"]
     processing_time = run_time - state.get("paused_seconds", 0.0)
     notes.append(f"Processing time: {processing_time:.0f} seconds (waiting at the pauses is not counted).")
@@ -368,7 +371,7 @@ def assemble_brief(
 
 
 def describe_market_wide(state: dict) -> dict:
-    """Adzuna's numbers with what each covers, and the histogram's brackets in words (for the page)."""
+    """Adzuna's numbers with what each covers."""
     market: dict[str, Any] = dict(state["market_stats"]["adzuna_market"])
     market["window_days"] = state["search_plan"]["max_days_old"]
     histogram = market.get("salary_histogram")
@@ -382,7 +385,14 @@ def describe_market_wide(state: dict) -> dict:
 
 
 def few_postings_note(state: dict) -> str | None:
-    """Plain words when the run went on with fewer postings than it needs."""
+    """Explain that the run went on with few postings.
+
+    Args:
+        state: the graph state.
+
+    Returns:
+        The note, or None.
+    """
     count = len(state["postings"])
     if count >= postings_needed(state):
         return None
@@ -394,7 +404,14 @@ def few_postings_note(state: dict) -> str | None:
 
 
 def data_area_note(state: dict) -> str | None:
-    """Plain words when the data covers a wider area than the user asked for."""
+    """Explain that the data covers a wider area than asked.
+
+    Args:
+        state: the graph state.
+
+    Returns:
+        The note, or None.
+    """
     asked = state["request"]["location"]
     if state["data_area"].casefold() in (asked.casefold(), state.get("location", "").casefold()):
         return None
@@ -402,7 +419,7 @@ def data_area_note(state: dict) -> str | None:
 
 
 def describe_method(state: dict, processing_time: float) -> dict:
-    """The client-facing "How this brief was made": short and in plain words."""
+    """The client-facing "How this brief was made"."""
     pay = state["market_stats"]["fetched_postings"]["pay"]
     plan = state["search_plan"]
     return {
@@ -431,7 +448,7 @@ def describe_method(state: dict, processing_time: float) -> dict:
 
 
 def build_run_log(state: dict, brief_notes: list[str]) -> list[str]:
-    """The full technical log (brief.json only): every node's notes, Adzuna calls, retries, cache and checks."""
+    """The full technical log, for brief.json only."""
     lines = []
     for question, answer in zip(state.get("clarifying_questions") or [], state.get("clarifying_answers") or []):
         lines.append(f"Asked: {question} Answer: {answer or '(no answer)'}")

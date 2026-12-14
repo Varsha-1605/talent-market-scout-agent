@@ -1,5 +1,3 @@
-"""The fixed rules: confidence tags, the salary band and the hiring outlook."""
-
 import pytest
 from conftest import brief_state, pay_stats
 

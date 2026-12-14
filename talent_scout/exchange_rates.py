@@ -1,6 +1,3 @@
-"""Exchange rates: live from the Frankfurter API (ECB reference rates), cached 24 hours,
-with a fixed table as the fallback when the API cannot be reached."""
-
 import json
 import time
 from pathlib import Path
@@ -43,7 +40,7 @@ def fixed_rate(from_currency: str, to_currency: str) -> dict:
 
 
 def read_cached_rate(cache_file: Path) -> dict | None:
-    """The saved rate if it is younger than 24 hours, else None (also when the file is missing or damaged)."""
+    """The saved rate, or None if it is missing, damaged or older than 24 hours."""
     try:
         saved = json.loads(cache_file.read_text(encoding="utf-8"))
         if time.time() - saved["saved_at"] >= RATES_CACHE_MAX_AGE_SECONDS:
@@ -56,9 +53,14 @@ def read_cached_rate(cache_file: Path) -> dict | None:
 
 
 async def get_rate(from_currency: str, to_currency: str) -> dict:
-    """How many `to_currency` units one `from_currency` unit buys, with its source and date.
+    """Get the exchange rate between two currencies.
 
-    Order: same currency -> 24-hour cache -> Frankfurter API -> fixed table.
+    Args:
+        from_currency: the currency held.
+        to_currency: the currency wanted.
+
+    Returns:
+        The rate with its source and date.
     """
     if from_currency == to_currency:
         return {"from": from_currency, "to": to_currency, "rate": 1.0, "source": "same currency", "date": None}

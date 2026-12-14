@@ -1,15 +1,10 @@
-"""Live check of the clarity prompt (real OpenAI calls).
-
-Skipped by default. Run with:
-    RUN_LIVE_TESTS=1 uv run pytest tests/test_clarity_live.py -v
-"""
-
 import os
 
 import pytest
 
 from talent_scout.nodes import check_request
 
+# Real OpenAI calls. Run with: RUN_LIVE_TESTS=1 uv run pytest tests/test_clarity_live.py -v
 pytestmark = pytest.mark.skipif(os.getenv("RUN_LIVE_TESTS") != "1", reason="live test: set RUN_LIVE_TESTS=1")
 
 CASES = [

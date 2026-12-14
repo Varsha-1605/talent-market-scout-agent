@@ -1,5 +1,3 @@
-"""Turning raw Adzuna results into clean postings: cleaning, de-duplication, relevance."""
-
 import re
 
 # Words that do not make a title more specific; ignored when matching titles.
@@ -7,7 +5,14 @@ FILLER_WORDS = {"and", "or", "of", "the", "a", "an", "in", "for", "to", "with", 
 
 
 def clean_posting(raw: dict) -> dict:
-    """Keep only the fields the agent uses, with safe defaults for missing ones."""
+    """Keep the fields the agent uses.
+
+    Args:
+        raw: one Adzuna result.
+
+    Returns:
+        The posting.
+    """
     return {
         "id": str(raw.get("id", "")),
         "title": (raw.get("title") or "").strip(),
@@ -22,22 +27,34 @@ def clean_posting(raw: dict) -> dict:
 
 
 def title_words(text: str) -> set[str]:
-    """Lower-case words of a title, without punctuation and filler words."""
+    """A title's words, without punctuation and filler."""
     words = re.findall(r"[a-z0-9+#]+", text.lower())
     return {word for word in words if word not in FILLER_WORDS}
 
 
 def is_relevant(title: str, title_variants: list[str]) -> bool:
-    """True if the posting title contains every word of at least one planned title variant.
+    """Check a title contains every word of a planned title.
 
-    e.g. "Senior Data Analyst - SQL" matches "Data Analyst"; "Data Engineer" does not.
+    Args:
+        title: the posting title.
+        title_variants: the planned titles.
+
+    Returns:
+        True if it matches one.
     """
     words = title_words(title)
     return any(title_words(variant) <= words for variant in title_variants if title_words(variant))
 
 
 def normalise_text(text: str) -> str:
-    """Lower-case text with punctuation and extra spaces removed, for comparing postings."""
+    """Prepare text for comparing.
+
+    Args:
+        text: any text.
+
+    Returns:
+        Lower case, without punctuation or extra spaces.
+    """
     return " ".join(re.findall(r"[a-z0-9]+", text.lower()))
 
 
@@ -60,7 +77,14 @@ COMPANY_SUFFIXES = {
 
 
 def employer_key(name: str) -> str:
-    """Compare employer names without case, punctuation or legal suffixes: "ACME Pvt. Ltd." = "Acme"."""
+    """Make employer names comparable.
+
+    Args:
+        name: the employer name.
+
+    Returns:
+        The name without case, punctuation or legal suffixes.
+    """
     words = re.findall(r"[a-z0-9&]+", name.casefold().replace(".", ""))  # "L.L.C." reads as "llc"
     while len(words) > 1 and words[-1] in COMPANY_SUFFIXES:
         words.pop()
@@ -68,18 +92,29 @@ def employer_key(name: str) -> str:
 
 
 def has_advertised_pay(posting: dict) -> bool:
-    """True if the ad's salary fields hold the employer's own pay, not Adzuna's estimate."""
+    """Check the salary is the employer's own, not an estimate.
+
+    Args:
+        posting: the posting.
+
+    Returns:
+        True if it is.
+    """
     return bool(posting.get("salary_min") or posting.get("salary_max")) and not posting.get("salary_is_predicted")
 
 
 def dedupe_postings(postings: list[dict], repeated_ids: set[str] | None = None) -> list[dict]:
-    """Remove duplicates: the same Adzuna id, or an ad already kept from the same employer with the same
-    title and either the same location or the same description text (one ad repeated across places).
-    The title must match too: Adzuna gives only the start of the text, often the employer's introduction.
+    """Remove repeated ads.
 
-    A copy that shows pay is kept over one that doesn't. The ids of repeated ads (same employer, different
-    Adzuna id) are added to repeated_ids, so they can be counted.
+    Args:
+        postings: the postings.
+        repeated_ids: collects the ids of repeats, if given.
+
+    Returns:
+        The unique postings.
     """
+    # The title must match as well as the text: Adzuna gives only the start, often the employer's
+    # introduction.
     seen_ids = set()
     seen_jobs = set()
     seen_texts = set()

@@ -1,5 +1,3 @@
-"""The command-line program."""
-
 import argparse
 
 import pytest

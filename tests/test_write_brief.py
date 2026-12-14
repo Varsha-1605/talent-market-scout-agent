@@ -1,5 +1,3 @@
-"""Writing the brief: checks on the model's draft, and the finished brief and its Markdown files."""
-
 import time
 
 import pytest

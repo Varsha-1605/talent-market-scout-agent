@@ -1,5 +1,3 @@
-"""Builds the LangGraph StateGraph: nodes, edges and routing decisions."""
-
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.graph import END, START, StateGraph
 
@@ -26,7 +24,15 @@ from talent_scout.state import AgentState
 
 
 def build_graph(checkpointer=None, store=None):
-    """Compile the graph. Without a checkpointer it uses MemorySaver, so pauses can resume."""
+    """Compile the agent's graph.
+
+    Args:
+        checkpointer: saves paused runs; None keeps them in memory.
+        store: holds preferences.
+
+    Returns:
+        The compiled graph.
+    """
     graph = StateGraph(AgentState)
 
     graph.add_node("load_preferences", load_preferences)
