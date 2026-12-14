@@ -13,15 +13,23 @@ from talent_scout.market_stats import compute_salary_stats, top_employers
 from talent_scout.plan_edits import describe_plan_changes
 from talent_scout.postings import dedupe_postings, employer_key
 
-PLAN = {"title_variants": ["Software Engineer", "Software Developer", "Systems Engineer"], "location": "Texas",
-        "country_code": "us", "max_days_old": 30, "target_postings": 500}
+PLAN = {
+    "title_variants": ["Software Engineer", "Software Developer", "Systems Engineer"],
+    "location": "Texas",
+    "country_code": "us",
+    "max_days_old": 30,
+    "target_postings": 500,
+}
 
 
-@pytest.mark.parametrize("titles, recommended, has_note", [
-    (["Software Engineer"] * 20 + ["Systems Engineer"] * 60, "Systems Engineer", False),  # approved, so it counts
-    (["Software Engineer"] * 20 + ["Software Developer"] * 30, "Software Developer", False),
-    (["Software Engineer"] * 20 + ["Software Developer"] * 20, "Software Engineer", True),  # a tie
-])
+@pytest.mark.parametrize(
+    "titles, recommended, has_note",
+    [
+        (["Software Engineer"] * 20 + ["Systems Engineer"] * 60, "Systems Engineer", False),  # approved, so it counts
+        (["Software Engineer"] * 20 + ["Software Developer"] * 30, "Software Developer", False),
+        (["Software Engineer"] * 20 + ["Software Developer"] * 20, "Software Engineer", True),  # a tie
+    ],
+)
 def test_recommended_title_and_its_note(titles, recommended, has_note):
     state = {"postings": [{"title": title} for title in titles], "search_plan": PLAN}
     title = recommend_job_title(state)
@@ -30,14 +38,27 @@ def test_recommended_title_and_its_note(titles, recommended, has_note):
 
 
 def test_a_title_added_by_broadening_is_not_recommended():
-    state = {"postings": [{"title": "Programmer Analyst"}] * 40 + [{"title": "Software Engineer"}] * 20,
-             "search_plan": PLAN | {"title_variants": ["Software Engineer", "Programmer Analyst"]},
-             "approved_plan": PLAN | {"title_variants": ["Software Engineer"]}}
+    state = {
+        "postings": [{"title": "Programmer Analyst"}] * 40 + [{"title": "Software Engineer"}] * 20,
+        "search_plan": PLAN | {"title_variants": ["Software Engineer", "Programmer Analyst"]},
+        "approved_plan": PLAN | {"title_variants": ["Software Engineer"]},
+    }
     assert recommend_job_title(state)["title"] == "Software Engineer"
 
 
-@pytest.mark.parametrize("name", ["Acme", "ACME Inc.", "Acme, Ltd", "acme LLC", "Acme Corporation", "Acme Pvt. Ltd.",
-                                  "Acme Private Limited", "Acme L.L.C."])
+@pytest.mark.parametrize(
+    "name",
+    [
+        "Acme",
+        "ACME Inc.",
+        "Acme, Ltd",
+        "acme LLC",
+        "Acme Corporation",
+        "Acme Pvt. Ltd.",
+        "Acme Private Limited",
+        "Acme L.L.C.",
+    ],
+)
 def test_company_names_are_normalised(name):
     assert employer_key(name) == "acme"
 
@@ -51,8 +72,16 @@ def test_company_name_variants_dedupe_and_count_as_one_employer():
 
 def test_one_employers_identical_text_counts_once():
     def ad(number, company, title, location, text, pay=None):
-        return {"id": str(number), "company": company, "title": title, "location": location, "description": text,
-                "salary_min": pay, "salary_max": pay, "salary_is_predicted": False}
+        return {
+            "id": str(number),
+            "company": company,
+            "title": title,
+            "location": location,
+            "description": text,
+            "salary_min": pay,
+            "salary_max": pay,
+            "salary_is_predicted": False,
+        }
 
     postings = [
         ad(1, "Elastic", "Software Engineer", "Austin", "We build search."),
@@ -70,14 +99,24 @@ def test_one_employers_identical_text_counts_once():
 
 
 def salary(annual, employer, title, high=None):
-    return {"status": "annual", "annual": annual, "low": annual, "high": high or annual, "employer": employer,
-            "title": title}
+    return {
+        "status": "annual",
+        "annual": annual,
+        "low": annual,
+        "high": high or annual,
+        "employer": employer,
+        "title": title,
+    }
 
 
 def test_pay_counts_one_salary_per_employer_and_title():
     repeated = [salary(170_000 + n, "attainx", "software engineer") for n in range(10)]  # different amounts
-    others = [salary(100_000, "acme", "software engineer"), salary(120_000, "attainx", "data engineer"),
-              salary(140_000, "", "software engineer"), salary(140_000, "", "software engineer")]  # no employer name
+    others = [
+        salary(100_000, "acme", "software engineer"),
+        salary(120_000, "attainx", "data engineer"),
+        salary(140_000, "", "software engineer"),
+        salary(140_000, "", "software engineer"),
+    ]  # no employer name
     stats = compute_salary_stats(repeated + others + [{"status": "missing", "annual": None}])
     assert (stats["disclosed"], stats["disclosed_postings"], stats["duplicates_collapsed"]) == (5, 14, 9)
     assert stats["median"] == 140_000
@@ -86,9 +125,12 @@ def test_pay_counts_one_salary_per_employer_and_title():
 
 def test_pay_counts_one_salary_per_employer_and_pay_range():
     same_range = [salary(170_000, "attainx", f"programmer {n}", high=180_000) for n in range(5)]
-    others = [salary(170_000, "attainx", "lead programmer", high=200_000),  # another range
-              salary(170_000, "acme", "programmer", high=180_000),  # another employer
-              salary(170_000, "", "programmer", high=180_000), salary(170_000, "", "tester", high=180_000)]
+    others = [
+        salary(170_000, "attainx", "lead programmer", high=200_000),  # another range
+        salary(170_000, "acme", "programmer", high=180_000),  # another employer
+        salary(170_000, "", "programmer", high=180_000),
+        salary(170_000, "", "tester", high=180_000),
+    ]
     stats = compute_salary_stats(same_range + others)
     assert (stats["disclosed"], stats["duplicates_collapsed"]) == (5, 4)
 
@@ -114,12 +156,18 @@ async def test_python_writes_the_reason_when_a_signal_is_unknown(monkeypatch):
     state["market_stats"]["exchange_rate"] = {"source": "same currency"}
     state["market_stats"]["fetched_postings"]["recency"] = {"median_age_days": None, "note": "Not reported: test."}
     state["market_stats"]["adzuna_market"]["salary_histogram"] = None
-    state |= {"request": {"location": "Bangalore"}, "location": "Bangalore", "currency": "INR",
-              "currency_source": "country default", "run_started_at": time.time()}
+    state |= {
+        "request": {"location": "Bangalore"},
+        "location": "Bangalore",
+        "currency": "INR",
+        "currency_source": "country default",
+        "run_started_at": time.time(),
+    }
     state |= await brief_nodes.decide_outlook(state)
     outlook = (await brief_nodes.write_brief(state))["brief"]["outlook"]
     assert outlook["reason"] == (
-        "Competitive: 198 open jobs is medium demand, and the pay spread is unknown with only 4 disclosed salaries.")
+        "Competitive: 198 open jobs is medium demand, and the pay spread is unknown with only 4 disclosed salaries."
+    )
 
 
 def test_no_fact_about_how_the_search_was_run():
@@ -131,13 +179,19 @@ def test_a_draft_claiming_to_be_comprehensive_is_rejected():
     assert "claims 'comprehensive'" in brief_nodes.draft_problems(claim, {40.0}, [])["summary"]
 
 
-@pytest.mark.parametrize("trimmed, days, reported", [(False, 30, True), (True, 30, False), (False, 14, False), (False, 15, True)])
+@pytest.mark.parametrize(
+    "trimmed, days, reported", [(False, 30, True), (True, 30, False), (False, 14, False), (False, 15, True)]
+)
 def test_recency_is_only_a_finding_for_an_untrimmed_long_window(trimmed, days, reported):
     state = brief_state(disclosed=20)
     state["search_plan"]["max_days_old"] = days
     note = nodes.recency_note(state | {"postings_trimmed": trimmed})
     state["market_stats"]["fetched_postings"]["recency"] = {
-        "median_age_days": 2.0, "share_last_7_days": 0.6, "posted_last_7_days": 60, "note": note}
+        "median_age_days": 2.0,
+        "share_last_7_days": 0.6,
+        "posted_last_7_days": 60,
+        "note": note,
+    }
     facts = [fact["statement"] for fact in build_facts(state) if fact["topic"] == "recency"]
     assert bool(facts) == reported
     if reported:
@@ -152,10 +206,19 @@ async def test_processing_time_leaves_out_the_pauses(monkeypatch):
     state["market_stats"]["exchange_rate"] = {"source": "same currency"}
     state["market_stats"]["fetched_postings"]["recency"] = {"median_age_days": None, "note": "Not reported: test."}
     state["market_stats"]["adzuna_market"]["salary_histogram"] = {
-        "buckets": [{"from": 0, "jobs": 3}, {"from": 1_000_000, "jobs": 2}], "total_jobs": 5}
-    state |= {"request": {"location": "Bangalore"}, "location": "Bangalore", "currency": "INR",
-              "currency_source": "country default", "run_started_at": time.time() - 100, "paused_seconds": 70,
-              "plan_edits": ["max_days_old: 30 -> 15"], "plan_changes": ["Date range: 30 → 15 days", "Target: 500 → 50"]}
+        "buckets": [{"from": 0, "jobs": 3}, {"from": 1_000_000, "jobs": 2}],
+        "total_jobs": 5,
+    }
+    state |= {
+        "request": {"location": "Bangalore"},
+        "location": "Bangalore",
+        "currency": "INR",
+        "currency_source": "country default",
+        "run_started_at": time.time() - 100,
+        "paused_seconds": 70,
+        "plan_edits": ["max_days_old: 30 -> 15"],
+        "plan_changes": ["Date range: 30 → 15 days", "Target: 500 → 50"],
+    }
     state |= await brief_nodes.decide_outlook(state)
     brief = (await brief_nodes.write_brief(state))["brief"]
     assert brief["processing_time_seconds"] == pytest.approx(30, abs=2)
@@ -173,8 +236,11 @@ async def test_processing_time_leaves_out_the_pauses(monkeypatch):
 
 
 def test_questions_file_shows_the_plan_as_approved():
-    state = {"request": {"role": "Engineer", "location": "Texas"}, "approved_plan": PLAN,
-             "search_plan": PLAN | {"max_days_old": 60}}  # broadened after approval
+    state = {
+        "request": {"role": "Engineer", "location": "Texas"},
+        "approved_plan": PLAN,
+        "search_plan": PLAN | {"max_days_old": 60},
+    }  # broadened after approval
     text = write_questions_markdown(state)
     assert "No clarifying questions were needed." in text
     assert "- Titles: Software Engineer, Software Developer, Systems Engineer" in text
@@ -182,9 +248,13 @@ def test_questions_file_shows_the_plan_as_approved():
 
 
 def test_plan_edits_in_plain_words():
-    edited = PLAN | {"title_variants": ["Software Engineer", "Software Developer"], "max_days_old": 15,
-                     "target_postings": 50}
+    edited = PLAN | {
+        "title_variants": ["Software Engineer", "Software Developer"],
+        "max_days_old": 15,
+        "target_postings": 50,
+    }
     assert " · ".join(describe_plan_changes(PLAN, edited)) == (
-        "Removed title: Systems Engineer · Date range: 30 → 15 days · Target: 500 → 50")
+        "Removed title: Systems Engineer · Date range: 30 → 15 days · Target: 500 → 50"
+    )
     assert describe_plan_changes(PLAN, PLAN) == []
     assert describe_plan_changes(PLAN, PLAN | {"location": ""}) == ["Location: Texas → whole country"]

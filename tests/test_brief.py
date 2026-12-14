@@ -43,15 +43,18 @@ def test_caps():
     assert cap_skill_confidence(confidence_for(60), share=0.25) == "High"
 
 
-@pytest.mark.parametrize("demand, spread, label", [
-    ("high", "wide", "Hard to fill"),
-    ("high", "normal", "Competitive"),
-    ("low", "narrow", "Favourable"),
-    ("low", "unknown", "Favourable"),  # unknown spread is "not wide"
-    ("low", "wide", "Competitive"),
-    ("medium", "wide", "Competitive"),
-    ("high", "unknown", "Competitive"),  # unknown spread is never "wide"
-])
+@pytest.mark.parametrize(
+    "demand, spread, label",
+    [
+        ("high", "wide", "Hard to fill"),
+        ("high", "normal", "Competitive"),
+        ("low", "narrow", "Favourable"),
+        ("low", "unknown", "Favourable"),  # unknown spread is "not wide"
+        ("low", "wide", "Competitive"),
+        ("medium", "wide", "Competitive"),
+        ("high", "unknown", "Competitive"),  # unknown spread is never "wide"
+    ],
+)
 def test_decide_outlook(demand, spread, label):
     assert decide_outlook({"demand": demand, "pay_spread": spread}) == label
 
@@ -64,8 +67,16 @@ def test_spread_is_unknown_with_few_disclosed_salaries():
 
 def pay(disclosed: int, spread: float = 0.3) -> dict:
     advertised = [{"low": 80_000, "high": 110_000}] * disclosed if disclosed < 3 else []
-    return {"disclosed": disclosed, "disclosed_postings": disclosed, "duplicates_collapsed": 0, "p25": 80_000, "median": 100_000, "p75": 110_000, "pay_spread": spread,
-            "advertised_ranges": advertised}
+    return {
+        "disclosed": disclosed,
+        "disclosed_postings": disclosed,
+        "duplicates_collapsed": 0,
+        "p25": 80_000,
+        "median": 100_000,
+        "p75": 110_000,
+        "pay_spread": spread,
+        "advertised_ranges": advertised,
+    }
 
 
 def test_salary_band_rules():
@@ -130,7 +141,9 @@ def test_made_up_number_fails():
     assert check_numbers_in_text("About 1,300 jobs are open.", allowed) == ["1,300"]
 
 
-def brief_state(disclosed: int, with_skills: int = 40, seniority: str | None = None, levels: dict | None = None) -> dict:
+def brief_state(
+    disclosed: int, with_skills: int = 40, seniority: str | None = None, levels: dict | None = None
+) -> dict:
     postings = [{"title": "Data Analyst"}] * 60 + [{"title": "BI Analyst"}] * 30 + [{"title": "Analyst"}] * 10
     levels = levels or {"unknown": 100}
     return {
@@ -141,7 +154,10 @@ def brief_state(disclosed: int, with_skills: int = 40, seniority: str | None = N
         "search_plan": {"title_variants": ["BI Analyst", "Data Analyst"], "max_days_old": 30},
         "postings_analysed": 100,
         "postings_with_skills": with_skills,
-        "skill_counts": [{"skill": name, "postings": n, "share": n / 100} for name, n in [("SQL", 30), ("Python", 20), ("Excel", 9), ("SAS", 1)]],
+        "skill_counts": [
+            {"skill": name, "postings": n, "share": n / 100}
+            for name, n in [("SQL", 30), ("Python", 20), ("Excel", 9), ("SAS", 1)]
+        ],
         "work_mode_shares": {"unknown": {"postings": 96}, "on-site": {"postings": 4}},
         "seniority_shares": {value: {"postings": n} for value, n in levels.items()},
         "market_stats": {
@@ -149,11 +165,19 @@ def brief_state(disclosed: int, with_skills: int = 40, seniority: str | None = N
             "fetched_postings": {
                 "count": 100,
                 "recency": {"median_age_days": None},
-                "pay": {**pay(disclosed), "postings": 100, "disclosure_share": disclosed / 100,
-                        "disclosed_from_text": 0, "excluded_predicted": 0},
+                "pay": {
+                    **pay(disclosed),
+                    "postings": 100,
+                    "disclosure_share": disclosed / 100,
+                    "disclosed_from_text": 0,
+                    "excluded_predicted": 0,
+                },
                 "top_employers": [],
             },
-            "adzuna_market": {"market_size": 198, "salary_histogram": {"buckets": [{"from": 1, "jobs": 5}], "total_jobs": 5}},
+            "adzuna_market": {
+                "market_size": 198,
+                "salary_histogram": {"buckets": [{"from": 1, "jobs": 5}], "total_jobs": 5},
+            },
         },
     }
 
@@ -200,9 +224,14 @@ def test_salary_band_status_and_seniority_caveat():
 
 
 def test_seniority_template_when_requested():
-    state = brief_state(disclosed=20, seniority="mid-level", levels={"senior": 184, "entry": 15, "mid": 13, "unknown": 288})
+    state = brief_state(
+        disclosed=20, seniority="mid-level", levels={"senior": 184, "entry": 15, "mid": 13, "unknown": 288}
+    )
     sentence = seniority_sentence(state)
-    assert sentence["text"] == "Only 13 of the 212 postings that state a level (6%) are mid-level, the level you asked for."
+    assert (
+        sentence["text"]
+        == "Only 13 of the 212 postings that state a level (6%) are mid-level, the level you asked for."
+    )
     assert (sentence["postings"], sentence["confidence"], sentence["requested"]) == (212, "High", True)
 
 
@@ -228,7 +257,10 @@ def test_no_seniority_facts_go_to_the_model():
 
 
 def test_summary_assembly():
-    requested = {"text": "Only 13 of the 212 postings that state a level (6%) are mid-level, the level you asked for.", "requested": True}
+    requested = {
+        "text": "Only 13 of the 212 postings that state a level (6%) are mid-level, the level you asked for.",
+        "requested": True,
+    }
     not_requested = {"text": "Of the 24 postings that state a level, 21 (88%) are senior.", "requested": False}
     model = "There are 4,092 open jobs in Texas. The median disclosed pay is $135,000."
     assert assemble_summary(model, requested) == model + " " + requested["text"]
@@ -258,11 +290,17 @@ def test_no_employers_fact_for_the_model():
 
 
 def test_outlook_reason_must_cite_actual_values():
-    reason_ok = draft("One. Two.", reason="4,092 open jobs is high demand, but the pay spread of 45% is below the 50% that counts as wide.")
+    reason_ok = draft(
+        "One. Two.",
+        reason="4,092 open jobs is high demand, but the pay spread of 45% is below the 50% that counts as wide.",
+    )
     allowed = allowed_numbers(["4,092 jobs 45% 50% 1,000"])
     assert "outlook_reason" not in draft_problems(reason_ok, allowed, ["4,092", "45%"])
     restated = draft("One. Two.", reason="The market is competitive due to high demand and a normal pay spread.")
-    assert draft_problems(restated, allowed, ["4,092", "45%"])["outlook_reason"] == ["does not cite 4,092", "does not cite 45%"]
+    assert draft_problems(restated, allowed, ["4,092", "45%"])["outlook_reason"] == [
+        "does not cite 4,092",
+        "does not cite 45%",
+    ]
 
 
 def test_data_area_note_only_when_the_search_was_widened():
@@ -276,7 +314,9 @@ def test_data_area_note_only_when_the_search_was_widened():
 def test_small_fixes():
     assert display_role("software engineer") == "Software Engineer"
     assert display_role("BI Analyst") == "BI Analyst"
-    employers = top_employers([{"company": "Oracle"}] * 3 + [{"company": "Oracle Corporation"}] * 2 + [{"company": "IBM"}])
+    employers = top_employers(
+        [{"company": "Oracle"}] * 3 + [{"company": "Oracle Corporation"}] * 2 + [{"company": "IBM"}]
+    )
     assert employers[0] == {"company": "Oracle", "postings": 5}
     buckets = [{"from": 0, "jobs": 5}, {"from": 1_000_000, "jobs": 9}, {"from": 2_000_000, "jobs": 1}]
     assert histogram_bracket(buckets, 0, "INR") == "up to ₹10 lakh"

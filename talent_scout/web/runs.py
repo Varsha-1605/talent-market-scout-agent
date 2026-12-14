@@ -82,7 +82,9 @@ class RunManager:
         async with self.lock:
             status = (await self.status(thread_id))["status"]
             if status != expected_status:
-                raise RunError(409, f"This run is not {expected_status.replace('_', ' ')}; it is {status.replace('_', ' ')}.")
+                raise RunError(
+                    409, f"This run is not {expected_status.replace('_', ' ')}; it is {status.replace('_', ' ')}."
+                )
             self.start(thread_id, Command(resume=reply))
 
     async def brief(self, thread_id: str) -> dict:

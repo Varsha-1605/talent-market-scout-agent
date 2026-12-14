@@ -22,7 +22,10 @@ def test_valid_edits_are_applied_and_recorded():
     new_plan, accepted, rejected = apply_plan_edits(PLAN, {"days": "60", "titles": "Data Analyst; BI Analyst"})
     assert new_plan["max_days_old"] == 60
     assert new_plan["title_variants"] == ["Data Analyst", "BI Analyst"]
-    assert accepted == ["max_days_old: 30 -> 60", "title_variants: ['Data Analyst', 'Business Analyst'] -> ['Data Analyst', 'BI Analyst']"]
+    assert accepted == [
+        "max_days_old: 30 -> 60",
+        "title_variants: ['Data Analyst', 'Business Analyst'] -> ['Data Analyst', 'BI Analyst']",
+    ]
     assert rejected == []
 
 

@@ -43,8 +43,22 @@ def normalise_text(text: str) -> str:
     return " ".join(re.findall(r"[a-z0-9]+", text.lower()))
 
 
-COMPANY_SUFFIXES = {"inc", "incorporated", "corp", "corporation", "co", "company", "llc", "ltd", "limited", "plc",
-                    "lp", "llp", "pvt", "private"}
+COMPANY_SUFFIXES = {
+    "inc",
+    "incorporated",
+    "corp",
+    "corporation",
+    "co",
+    "company",
+    "llc",
+    "ltd",
+    "limited",
+    "plc",
+    "lp",
+    "llp",
+    "pvt",
+    "private",
+}
 
 
 def employer_key(name: str) -> str:

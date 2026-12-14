@@ -64,7 +64,12 @@ def choose_salary_band(pay: dict | None) -> dict:
     """
     disclosed = (pay or {}).get("disclosed", 0)
     if not disclosed:
-        return {"available": False, "disclosed": 0, "confidence": None, "note": "Not enough disclosed pay for a salary band."}
+        return {
+            "available": False,
+            "disclosed": 0,
+            "confidence": None,
+            "note": "Not enough disclosed pay for a salary band.",
+        }
     if disclosed < MIN_PAY_POSTINGS_FOR_BAND:
         return {
             "available": True,
@@ -76,7 +81,7 @@ def choose_salary_band(pay: dict | None) -> dict:
             "source": "fetched_postings",
             "confidence": "Low",
             "note": f"No salary band: only {count_of(disclosed, 'disclosed salary', 'disclosed salaries')} "
-                    f"(a band needs at least {MIN_PAY_POSTINGS_FOR_BAND}).",
+            f"(a band needs at least {MIN_PAY_POSTINGS_FOR_BAND}).",
         }
     band = {
         "available": True,

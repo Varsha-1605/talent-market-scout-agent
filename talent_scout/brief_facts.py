@@ -52,7 +52,7 @@ def format_money(amount: float, currency: str) -> str:
 
 
 def format_range(low: float, high: float, currency: str) -> str:
-    """"₹18–26 lakh", "$95,000–$120,000", or the single value when both ends print the same."""
+    """ "₹18–26 lakh", "$95,000–$120,000", or the single value when both ends print the same."""
     low_text, high_text = format_money(low, currency), format_money(high, currency)
     if low_text == high_text:
         return low_text
@@ -78,7 +78,7 @@ def format_count(count: int) -> str:
 
 
 def display_role(role: str) -> str:
-    """"software engineer" -> "Software Engineer"; a role with its own capitals ("BI Analyst") is kept as written."""
+    """ "software engineer" -> "Software Engineer"; a role with its own capitals ("BI Analyst") is kept as written."""
     return role if any(char.isupper() for char in role) else role.title()
 
 
@@ -87,16 +87,20 @@ def stated_counts(shares: dict | None) -> dict[str, int]:
     return {value: entry["postings"] for value, entry in (shares or {}).items() if value != "unknown"}
 
 
-def add_fact(facts: list[dict], topic: str, statement: str, postings: int, basis: str, confidence: str, source: str) -> None:
-    facts.append({
-        "id": len(facts) + 1,
-        "topic": topic,
-        "statement": statement,
-        "postings": postings,
-        "basis": basis,
-        "confidence": confidence,
-        "source": source,
-    })
+def add_fact(
+    facts: list[dict], topic: str, statement: str, postings: int, basis: str, confidence: str, source: str
+) -> None:
+    facts.append(
+        {
+            "id": len(facts) + 1,
+            "topic": topic,
+            "statement": statement,
+            "postings": postings,
+            "basis": basis,
+            "confidence": confidence,
+            "source": source,
+        }
+    )
 
 
 def build_facts(state: dict) -> list[dict]:
@@ -117,20 +121,28 @@ def build_facts(state: dict) -> list[dict]:
     market_size = stats["adzuna_market"].get("market_size")
     if market_size is not None:
         add_fact(
-            facts, "demand",
+            facts,
+            "demand",
             f"Adzuna lists {count_of(market_size, 'open job')} matching '{main_title}' in {area}, posted in the last "
             f"{days} days (market-wide count).",
-            market_size, "open jobs on Adzuna", confidence_for(market_size), MARKET,
+            market_size,
+            "open jobs on Adzuna",
+            confidence_for(market_size),
+            MARKET,
         )
 
     recency = fetched["recency"]
     if not recency.get("note") and recency["median_age_days"] is not None:
         add_fact(
-            facts, "recency",
+            facts,
+            "recency",
             f"Within the searched {days}-day window, {format_percent(recency['share_last_7_days'])} of the analysed postings "
             f"({format_count(recency['posted_last_7_days'])}) {verb(recency['posted_last_7_days'], 'was', 'were')} "
             f"posted in the last 7 days; the median posting is {count_of(round(recency['median_age_days']), 'day')} old.",
-            count, "postings", confidence_for(count), FETCHED,
+            count,
+            "postings",
+            confidence_for(count),
+            FETCHED,
         )
 
     pay = fetched["pay"]
@@ -146,45 +158,71 @@ def build_facts(state: dict) -> list[dict]:
             )
             if band["disclosed"] >= MIN_PAY_POSTINGS_FOR_SPREAD:
                 statement += f" The pay spread is {format_percent(pay['pay_spread'])} of the median."
-        add_fact(facts, "pay", statement, band["disclosed"], "salaries (each employer's repeats counted once)", band["confidence"], FETCHED)
+        add_fact(
+            facts,
+            "pay",
+            statement,
+            band["disclosed"],
+            "salaries (each employer's repeats counted once)",
+            band["confidence"],
+            FETCHED,
+        )
 
     add_fact(
-        facts, "pay_disclosure",
+        facts,
+        "pay_disclosure",
         f"{format_count(pay['disclosed_postings'])} of {count_of(pay['postings'], 'competing posting')} "
         f"({format_percent(pay['disclosure_share'])}) "
         f"{'shows' if 1 in (pay['disclosed_postings'], pay['postings']) else 'show'} pay.",
-        count, "postings", confidence_for(count), FETCHED,
+        count,
+        "postings",
+        confidence_for(count),
+        FETCHED,
     )
 
     skill_facts = [s for s in state.get("skill_counts", []) if s["postings"] >= MIN_POSTINGS_FOR_SKILL_FACT]
     for skill in skill_facts[:MAX_SKILL_FACTS]:
         add_fact(
-            facts, "skills",
+            facts,
+            "skills",
             f"{skill['skill']} is asked for in {format_count(skill['postings'])} of {count_of(analysed, 'posting')} "
             f"({format_percent(skill['share'])}).",
-            skill["postings"], f"postings asking for {skill['skill']}",
-            cap_skill_confidence(confidence_for(skill["postings"]), skill["share"]), FETCHED,
+            skill["postings"],
+            f"postings asking for {skill['skill']}",
+            cap_skill_confidence(confidence_for(skill["postings"]), skill["share"]),
+            FETCHED,
         )
 
     # Seniority is not a fact for the model: Python writes it from a template (seniority_sentence).
     stated = stated_counts(state.get("work_mode_shares"))
     stated_total = sum(stated.values())
     if stated_total >= MEDIUM_CONFIDENCE_MIN_POSTINGS:  # fewer: data_limits() says so
-        parts = ", ".join(f"{value} {format_percent(n / stated_total)}" for value, n in sorted(stated.items(), key=lambda item: -item[1]))
+        parts = ", ".join(
+            f"{value} {format_percent(n / stated_total)}"
+            for value, n in sorted(stated.items(), key=lambda item: -item[1])
+        )
         add_fact(
-            facts, "work_mode",
+            facts,
+            "work_mode",
             f"Of the {format_count(stated_total)} postings that state a work mode: {parts}.",
-            stated_total, "postings that state a work mode", confidence_for(stated_total), FETCHED,
+            stated_total,
+            "postings that state a work mode",
+            confidence_for(stated_total),
+            FETCHED,
         )
 
     match = state.get("requested_work_mode_matches")
     if match:
         stated_total = sum(stated_counts(state.get("work_mode_shares")).values())
         add_fact(
-            facts, "requested_work_mode",
+            facts,
+            "requested_work_mode",
             f"{format_count(match['postings'])} of {count_of(analysed, 'posting')} "
             f"{'is' if 1 in (match['postings'], analysed) else 'are'} {match['requested']}, as requested.",
-            stated_total, "postings that state a work mode", confidence_for(stated_total), FETCHED,
+            stated_total,
+            "postings that state a work mode",
+            confidence_for(stated_total),
+            FETCHED,
         )
 
     # Top employers are not a fact for the model: the employers table in the brief covers them.
@@ -194,11 +232,15 @@ def build_facts(state: dict) -> list[dict]:
         buckets = histogram["buckets"]
         biggest = max(range(len(buckets)), key=lambda i: buckets[i]["jobs"])
         add_fact(
-            facts, "market_pay",
+            facts,
+            "market_pay",
             f"Adzuna's salary histogram covers {count_of(histogram['total_jobs'], 'job')} (not limited to the searched "
             f"dates), including Adzuna's own estimates; the largest group ({count_of(buckets[biggest]['jobs'], 'job')}) is in the "
             f"{histogram_bracket(buckets, biggest, currency)} bracket. Context only, not the recommended band.",
-            histogram["total_jobs"], "jobs in Adzuna's salary histogram", confidence_for(histogram["total_jobs"]), MARKET,
+            histogram["total_jobs"],
+            "jobs in Adzuna's salary histogram",
+            confidence_for(histogram["total_jobs"]),
+            MARKET,
         )
     return facts
 
@@ -230,7 +272,9 @@ def seniority_sentence(state: dict) -> dict | None:
     requested = seniority_level(state.get("seniority"))
     if requested:
         if not total:
-            text = f"No posting states a level, so we can't tell how many are {requested}-level, the level you asked for."
+            text = (
+                f"No posting states a level, so we can't tell how many are {requested}-level, the level you asked for."
+            )
         elif not stated.get(requested):
             text = (
                 f"None of the {count_of(total, 'posting')} that {verb(total, 'states', 'state')} a level "
@@ -258,17 +302,27 @@ def recommend_job_title(state: dict) -> dict:
     postings = state["postings"]
     variants = (state.get("approved_plan") or state["search_plan"])["title_variants"]
     main_title = variants[0]
-    counts = {
-        variant: sum(1 for p in postings if is_relevant(p["title"], [variant])) for variant in variants
-    }
+    counts = {variant: sum(1 for p in postings if is_relevant(p["title"], [variant])) for variant in variants}
     title, used = max(counts.items(), key=lambda item: item[1])
     if used < MIN_POSTINGS_FOR_RECOMMENDATION:
-        return {"available": False, "title": None, "postings": used, "out_of": len(postings), "confidence": None,
-                "note": f"No title in the approved plan is used by {MIN_POSTINGS_FOR_RECOMMENDATION} or more postings."}
-    return {"available": True, "title": title, "postings": used, "out_of": len(postings),
-            "confidence": confidence_for(used),
-            "note": f"This count partly reflects the search plan: more pages were fetched for the main title, {main_title}."
-                    if title == main_title else None}
+        return {
+            "available": False,
+            "title": None,
+            "postings": used,
+            "out_of": len(postings),
+            "confidence": None,
+            "note": f"No title in the approved plan is used by {MIN_POSTINGS_FOR_RECOMMENDATION} or more postings.",
+        }
+    return {
+        "available": True,
+        "title": title,
+        "postings": used,
+        "out_of": len(postings),
+        "confidence": confidence_for(used),
+        "note": f"This count partly reflects the search plan: more pages were fetched for the main title, {main_title}."
+        if title == main_title
+        else None,
+    }
 
 
 def seniority_caveat(state: dict) -> str | None:
@@ -295,8 +349,19 @@ def recommend_salary_band(state: dict) -> dict:
     band = choose_salary_band(state["market_stats"]["fetched_postings"]["pay"])
     currency = state["market_stats"]["currency"]
     if not band["available"]:
-        return {"status": "none", "display": "Not enough disclosed pay for a salary band.", "low": None, "median": None, "high": None, "currency": currency, "disclosed": 0,
-                "advertised_ranges": [], "confidence": None, "note": band["note"], "caveat": None}
+        return {
+            "status": "none",
+            "display": "Not enough disclosed pay for a salary band.",
+            "low": None,
+            "median": None,
+            "high": None,
+            "currency": currency,
+            "disclosed": 0,
+            "advertised_ranges": [],
+            "confidence": None,
+            "note": band["note"],
+            "caveat": None,
+        }
     if band["advertised_ranges"]:
         status = "advertised"
         display = advertised_pay_sentence(band["advertised_ranges"], currency)
@@ -307,27 +372,49 @@ def recommend_salary_band(state: dict) -> dict:
             f"(middle 50%; median {format_money(band['median'], currency)}), from "
             f"{count_of(band['disclosed'], 'disclosed salary', 'disclosed salaries')} (each employer's repeats counted once)."
         )
-    return {"status": status, "display": display, "low": band["low"], "median": band["median"], "high": band["high"], "currency": currency,
-            "advertised_ranges": band["advertised_ranges"],
-            "disclosed": band["disclosed"], "confidence": band["confidence"], "note": band["note"],
-            "caveat": None if status == "advertised" else seniority_caveat(state)}
+    return {
+        "status": status,
+        "display": display,
+        "low": band["low"],
+        "median": band["median"],
+        "high": band["high"],
+        "currency": currency,
+        "advertised_ranges": band["advertised_ranges"],
+        "disclosed": band["disclosed"],
+        "confidence": band["confidence"],
+        "note": band["note"],
+        "caveat": None if status == "advertised" else seniority_caveat(state),
+    }
 
 
 def recommend_lead_skills(state: dict) -> dict:
     """Top 3-5 skills by posting count, only if at least 15 postings name a concrete skill."""
     naming = state.get("postings_with_skills", 0)
     analysed = state.get("postings_analysed", len(state["postings"]))
-    skills = [s for s in state.get("skill_counts", []) if s["postings"] >= MIN_POSTINGS_FOR_SKILL_FACT][:MAX_LEAD_SKILLS]
+    skills = [s for s in state.get("skill_counts", []) if s["postings"] >= MIN_POSTINGS_FOR_SKILL_FACT][
+        :MAX_LEAD_SKILLS
+    ]
     if naming < MIN_POSTINGS_FOR_RECOMMENDATION or len(skills) < MIN_LEAD_SKILLS:
         # Not a recommendation, but the top mentions are still shown as directional.
-        return {"available": False, "skills": [{"skill": s["skill"], "postings": s["postings"]} for s in skills],
-                "postings_naming_skills": naming, "out_of": analysed, "confidence": "Low",
-                "note": f"Directional only: {format_count(naming)} of {count_of(analysed, 'posting')} "
-                        f"{'names' if 1 in (naming, analysed) else 'name'} a concrete "
-                        f"skill, fewer than the {MIN_POSTINGS_FOR_RECOMMENDATION} needed for a recommendation."}
+        return {
+            "available": False,
+            "skills": [{"skill": s["skill"], "postings": s["postings"]} for s in skills],
+            "postings_naming_skills": naming,
+            "out_of": analysed,
+            "confidence": "Low",
+            "note": f"Directional only: {format_count(naming)} of {count_of(analysed, 'posting')} "
+            f"{'names' if 1 in (naming, analysed) else 'name'} a concrete "
+            f"skill, fewer than the {MIN_POSTINGS_FOR_RECOMMENDATION} needed for a recommendation.",
+        }
     confidence = cap_skill_confidence(confidence_for(naming), skills[0]["share"])
-    return {"available": True, "skills": [{"skill": s["skill"], "postings": s["postings"]} for s in skills],
-            "postings_naming_skills": naming, "out_of": analysed, "confidence": confidence, "note": None}
+    return {
+        "available": True,
+        "skills": [{"skill": s["skill"], "postings": s["postings"]} for s in skills],
+        "postings_naming_skills": naming,
+        "out_of": analysed,
+        "confidence": confidence,
+        "note": None,
+    }
 
 
 def data_limits(state: dict) -> list[str]:
@@ -355,7 +442,9 @@ def data_limits(state: dict) -> list[str]:
         )
     days = state["search_plan"]["max_days_old"]
     if days != DEMAND_WINDOW_DAYS:
-        limits.append(f"Demand level is set for a {DEMAND_WINDOW_DAYS}-day window; this run used {count_of(days, 'day')}.")
+        limits.append(
+            f"Demand level is set for a {DEMAND_WINDOW_DAYS}-day window; this run used {count_of(days, 'day')}."
+        )
     limits.append("Adzuna counts job postings (demand), not available candidates (supply).")
     return limits
 
@@ -385,7 +474,7 @@ def outlook_signals(state: dict) -> tuple[dict, list[dict]]:
             "value": spread_value,
             "level": spread,
             "thresholds": f"wide at {format_percent(WIDE_PAY_SPREAD)} or more; narrow below {format_percent(NARROW_PAY_SPREAD)}; "
-                          f"needs {MIN_PAY_POSTINGS_FOR_SPREAD} disclosed salaries",
+            f"needs {MIN_PAY_POSTINGS_FOR_SPREAD} disclosed salaries",
             "source": FETCHED,
         },
     ]
@@ -439,6 +528,7 @@ def check_numbers_in_text(text: str, allowed: set[float]) -> list[str]:
     """Numbers in the text that are not in the facts. Small counting numbers (0-10) are always allowed,
     so "top 5" and ranges like "2–3" pass."""
     return [
-        token for token in numbers_in(text)
+        token
+        for token in numbers_in(text)
         if number_value(token) not in allowed and number_value(token) > SMALL_NUMBER_LIMIT
     ]

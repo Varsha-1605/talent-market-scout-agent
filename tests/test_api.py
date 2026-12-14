@@ -17,8 +17,13 @@ from talent_scout.web import app as web_app
 from talent_scout.web.app import create_app
 from talent_scout.web.rate_limit import RunLimiter
 
-PLAN = {"title_variants": ["Data Engineer"], "location": "Pune", "country_code": "in", "max_days_old": 30,
-        "target_postings": 500}
+PLAN = {
+    "title_variants": ["Data Engineer"],
+    "location": "Pune",
+    "country_code": "in",
+    "max_days_old": 30,
+    "target_postings": 500,
+}
 
 
 async def check_request(state: dict) -> dict:

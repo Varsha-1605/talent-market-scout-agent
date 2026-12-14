@@ -189,9 +189,7 @@ async def plan_search(state: dict) -> dict:
         "work_mode": request.get("work_mode"),
     }
     model = get_structured_model(SearchPlan)
-    plan: SearchPlan = await model.ainvoke(
-        [SystemMessage(prompts.PLAN_SEARCH), HumanMessage(json.dumps(resolved))]
-    )
+    plan: SearchPlan = await model.ainvoke([SystemMessage(prompts.PLAN_SEARCH), HumanMessage(json.dumps(resolved))])
     return {"search_plan": plan.model_dump(), "paused_at": time.time()}
 
 
@@ -206,8 +204,11 @@ async def review_plan(state: dict) -> dict:
     paused_seconds = seconds_paused(state)
     review = PlanReview.model_validate(reply or {})
     if not review.approved:
-        return {"error": "The run was cancelled at the plan review.", "paused_seconds": paused_seconds,
-                "notes": ["Plan rejected by the user."]}
+        return {
+            "error": "The run was cancelled at the plan review.",
+            "paused_seconds": paused_seconds,
+            "notes": ["Plan rejected by the user."],
+        }
 
     new_plan, accepted, rejected = apply_plan_edits(plan, review.edits)
     notes = [f"Plan edit rejected: {reason}" for reason in rejected]
@@ -495,10 +496,23 @@ async def analyse_batch(batch: dict) -> dict:
         if missing:
             analyses.update(await analyse_postings(missing))
     except Exception as error:  # the run goes on without this batch
-        return {"batch_results": [{"batch_number": number, "analyses": [], "error": str(error)[:300], "retried": 0, "missing": 0}]}
+        return {
+            "batch_results": [
+                {"batch_number": number, "analyses": [], "error": str(error)[:300], "retried": 0, "missing": 0}
+            ]
+        }
     still_missing = sum(1 for posting in batch["postings"] if posting["id"] not in analyses)
-    return {"batch_results": [{"batch_number": number, "analyses": list(analyses.values()), "error": None,
-                               "retried": retried, "missing": still_missing}]}
+    return {
+        "batch_results": [
+            {
+                "batch_number": number,
+                "analyses": list(analyses.values()),
+                "error": None,
+                "retried": retried,
+                "missing": still_missing,
+            }
+        ]
+    }
 
 
 async def merge_batch_results(state: dict) -> dict:
@@ -581,7 +595,9 @@ async def group_skill_names(skills_per_posting: list[list[str]]) -> tuple[dict[s
             [SystemMessage(prompts.GROUP_SKILLS), HumanMessage(json.dumps(names, ensure_ascii=False))]
         )
     except Exception as error:
-        notes.append(f"Skill grouping by the model failed, so only spelling-based matching was used: {str(error)[:200]}")
+        notes.append(
+            f"Skill grouping by the model failed, so only spelling-based matching was used: {str(error)[:200]}"
+        )
         return by_key, notes
     display_for, problems = check_skill_groups(names, [group.model_dump() for group in result.groups])
     merges = [f"{name} → {display}" for name, display in sorted(display_for.items()) if name != display]
@@ -591,7 +607,9 @@ async def group_skill_names(skills_per_posting: list[list[str]]) -> tuple[dict[s
     )
     if problems:
         notes.append(
-            f"Skill grouping checks ({len(problems)}): " + "; ".join(problems[:8]) + ("; ..." if len(problems) > 8 else "")
+            f"Skill grouping checks ({len(problems)}): "
+            + "; ".join(problems[:8])
+            + ("; ..." if len(problems) > 8 else "")
         )
     return {key: display_for[name] for key, name in by_key.items()}, notes
 
@@ -609,13 +627,17 @@ async def compute_pay_with_posting_text(state: dict, analyses: dict) -> tuple[di
     salaries = []
     accepted = rejected = 0
     for posting in state["postings"]:
-        has_real_adzuna_pay = (posting.get("salary_min") or posting.get("salary_max")) and not posting.get("salary_is_predicted")
+        has_real_adzuna_pay = (posting.get("salary_min") or posting.get("salary_max")) and not posting.get(
+            "salary_is_predicted"
+        )
         stated = (analyses.get(posting["id"]) or {}).get("stated_pay")
         if has_real_adzuna_pay or not stated:
             salaries.append(normalise_salary(posting, local_currency, rates[local_currency]))
             continue
 
-        parsed = parse_pay_quote(stated["pay_quote"]) if quote_appears_in_posting(stated["pay_quote"], posting) else None
+        parsed = (
+            parse_pay_quote(stated["pay_quote"]) if quote_appears_in_posting(stated["pay_quote"], posting) else None
+        )
         quote_currency = (parsed or {}).get("currency") or stated.get("currency") or local_currency
         if not parsed or quote_currency not in PERIOD_CUTOFFS:
             rejected += 1

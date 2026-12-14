@@ -35,7 +35,9 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--no-cache", action="store_true", help="Ignore cached Adzuna responses for this run")
     parser.add_argument("--thread-id", help="Resume the paused run with this id")
     parser.add_argument("--user-id", default="cli", help="Whose saved preferences to use (default: cli)")
-    parser.add_argument("--save-currency", choices=["INR", "USD", "none"], help="Save a preferred currency (none: remove)")
+    parser.add_argument(
+        "--save-currency", choices=["INR", "USD", "none"], help="Save a preferred currency (none: remove)"
+    )
     parser.add_argument("--save-location", help="Save a default location (none: remove)")
     parser.add_argument("--save-seniority", help="Save a default seniority, e.g. mid-level (none: remove)")
     return parser.parse_args()
@@ -165,7 +167,9 @@ async def run(args: argparse.Namespace, graph, store) -> None:
         print("\n--- Questions and answers ---")
         for question, answer in zip(state["clarifying_questions"], state["clarifying_answers"]):
             print(f"Q: {question}\nA: {answer or '(no answer)'}")
-        print(f"Resolved: {state['role']} | {state['location']} | {state['country_code']} | seniority: {state.get('seniority')}")
+        print(
+            f"Resolved: {state['role']} | {state['location']} | {state['country_code']} | seniority: {state.get('seniority')}"
+        )
     print("\n--- Run notes ---")
     for note in state.get("notes", []):
         print(f"- {note}")
@@ -180,7 +184,9 @@ async def run(args: argparse.Namespace, graph, store) -> None:
     (folder / "brief.json").write_text(json.dumps(brief, indent=2, ensure_ascii=False), encoding="utf-8")
     (folder / "brief.md").write_text(write_brief_markdown(brief), encoding="utf-8")
     (folder / "questions.md").write_text(write_questions_markdown(state), encoding="utf-8")
-    print(f"\nOutlook: {brief['outlook']['label']} | insights: {len(brief['insights'])} | processing time: {brief['processing_time_seconds']} s")
+    print(
+        f"\nOutlook: {brief['outlook']['label']} | insights: {len(brief['insights'])} | processing time: {brief['processing_time_seconds']} s"
+    )
     print(f"Brief written to {folder}: brief.json, brief.md, questions.md")
 
 

@@ -20,6 +20,10 @@ def get_structured_model(schema, use_fast_model: bool = False):
     """
     first = get_chat_model(use_fast_model)
     other = get_chat_model(not use_fast_model)
-    first_chain = first.with_structured_output(schema, method="json_schema", strict=True).with_retry(stop_after_attempt=3)
-    other_chain = other.with_structured_output(schema, method="json_schema", strict=True).with_retry(stop_after_attempt=3)
+    first_chain = first.with_structured_output(schema, method="json_schema", strict=True).with_retry(
+        stop_after_attempt=3
+    )
+    other_chain = other.with_structured_output(schema, method="json_schema", strict=True).with_retry(
+        stop_after_attempt=3
+    )
     return first_chain.with_fallbacks([other_chain])

@@ -32,7 +32,10 @@ def client_with(handler) -> httpx.AsyncClient:
 
 
 def page(count: int, ids: list[int]) -> dict:
-    return {"count": count, "results": [{"id": i, "title": "Data Analyst", "company": {"display_name": f"C{i}"}} for i in ids]}
+    return {
+        "count": count,
+        "results": [{"id": i, "title": "Data Analyst", "company": {"display_name": f"C{i}"}} for i in ids],
+    }
 
 
 async def test_429_then_200_retries_and_succeeds():
@@ -132,8 +135,15 @@ async def test_search_jobs_stops_at_its_call_budget(monkeypatch):
     monkeypatch.setattr("talent_scout.tools.httpx.AsyncClient", lambda: client_with(handler))
     adzuna_client.ADZUNA_SEMAPHORE = asyncio.Semaphore(5)
     report = await search_jobs.ainvoke(
-        {"what": "Data Analyst", "where": "", "country": "in", "max_days_old": 30, "pages": 8,
-         "use_cache": False, "max_calls": 3}
+        {
+            "what": "Data Analyst",
+            "where": "",
+            "country": "in",
+            "max_days_old": 30,
+            "pages": 8,
+            "use_cache": False,
+            "max_calls": 3,
+        }
     )
     assert report["calls"] == 3 and sorted(requested_pages) == ["1", "2", "3"]
 
@@ -148,8 +158,15 @@ async def test_search_jobs_fetches_only_pages_that_exist(monkeypatch):
     monkeypatch.setattr("talent_scout.tools.httpx.AsyncClient", lambda: client_with(handler))
     adzuna_client.ADZUNA_SEMAPHORE = asyncio.Semaphore(5)
     report = await search_jobs.ainvoke(
-        {"what": "Data Analyst", "where": "", "country": "in", "max_days_old": 30, "pages": 10,
-         "use_cache": False, "max_calls": 10}
+        {
+            "what": "Data Analyst",
+            "where": "",
+            "country": "in",
+            "max_days_old": 30,
+            "pages": 10,
+            "use_cache": False,
+            "max_calls": 10,
+        }
     )
     assert report["calls"] == 2 and report["count"] == 60
 

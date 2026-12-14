@@ -4,9 +4,25 @@ import re
 
 # The currency Adzuna reports salaries in, per country.
 LOCAL_CURRENCY = {
-    "in": "INR", "us": "USD", "gb": "GBP", "au": "AUD", "br": "BRL", "ca": "CAD", "ch": "CHF", "mx": "MXN",
-    "nz": "NZD", "pl": "PLN", "sg": "SGD", "za": "ZAR",
-    "at": "EUR", "be": "EUR", "de": "EUR", "es": "EUR", "fr": "EUR", "it": "EUR", "nl": "EUR",
+    "in": "INR",
+    "us": "USD",
+    "gb": "GBP",
+    "au": "AUD",
+    "br": "BRL",
+    "ca": "CAD",
+    "ch": "CHF",
+    "mx": "MXN",
+    "nz": "NZD",
+    "pl": "PLN",
+    "sg": "SGD",
+    "za": "ZAR",
+    "at": "EUR",
+    "be": "EUR",
+    "de": "EUR",
+    "es": "EUR",
+    "fr": "EUR",
+    "it": "EUR",
+    "nl": "EUR",
 }
 
 HOURS_PER_YEAR = 2080  # 40 hours x 52 weeks
@@ -35,18 +51,45 @@ PERIOD_CUTOFFS = {
 PERIOD_FACTORS = {"year": 1, "month": MONTHS_PER_YEAR, "hour": HOURS_PER_YEAR}
 
 # Words in a pay quote that give its unit, period or currency.
-UNIT_MULTIPLIERS = {"k": 1_000, "l": 100_000, "lakh": 100_000, "lakhs": 100_000, "lac": 100_000, "lacs": 100_000,
-                    "lpa": 100_000, "cr": 10_000_000, "crore": 10_000_000, "crores": 10_000_000,
-                    "m": 1_000_000, "mn": 1_000_000, "million": 1_000_000}
+UNIT_MULTIPLIERS = {
+    "k": 1_000,
+    "l": 100_000,
+    "lakh": 100_000,
+    "lakhs": 100_000,
+    "lac": 100_000,
+    "lacs": 100_000,
+    "lpa": 100_000,
+    "cr": 10_000_000,
+    "crore": 10_000_000,
+    "crores": 10_000_000,
+    "m": 1_000_000,
+    "mn": 1_000_000,
+    "million": 1_000_000,
+}
 PERIOD_WORDS = {
     "year": ("lpa", "per annum", "p.a", "annum", "annual", "a year", "per year", "/year", "/yr", "yearly", "ctc"),
     "month": ("per month", "a month", "/month", "/mo", "monthly", " pm", "p.m"),
     "hour": ("per hour", "an hour", "/hour", "/hr", "hourly", " ph", "p/h"),
 }
-CURRENCY_SIGNS = {"₹": "INR", "rs": "INR", "inr": "INR", "lpa": "INR", "lakh": "INR", "lac": "INR", "crore": "INR",
-                  "$": "USD", "usd": "USD", "£": "GBP", "gbp": "GBP", "€": "EUR", "eur": "EUR"}
+CURRENCY_SIGNS = {
+    "₹": "INR",
+    "rs": "INR",
+    "inr": "INR",
+    "lpa": "INR",
+    "lakh": "INR",
+    "lac": "INR",
+    "crore": "INR",
+    "$": "USD",
+    "usd": "USD",
+    "£": "GBP",
+    "gbp": "GBP",
+    "€": "EUR",
+    "eur": "EUR",
+}
 EXPERIENCE_AFTER_NUMBER = re.compile(r"\s*\+?\s*(years?|yrs?)\b")
-NUMBER_WITH_UNIT = re.compile(r"(\d[\d,]*(?:\.\d+)?)\s*(lakhs?|lacs?|lpa|crores?|cr|million|mn|k|l|m)?\b", re.IGNORECASE)
+NUMBER_WITH_UNIT = re.compile(
+    r"(\d[\d,]*(?:\.\d+)?)\s*(lakhs?|lacs?|lpa|crores?|cr|million|mn|k|l|m)?\b", re.IGNORECASE
+)
 
 
 def parse_pay_quote(quote: str) -> dict | None:
@@ -77,11 +120,14 @@ def parse_pay_quote(quote: str) -> dict | None:
 
 def quote_appears_in_posting(quote: str, posting: dict) -> bool:
     """True if the quote is found word for word in the posting's title or description (case and spacing ignored)."""
+
     def flatten(text: str) -> str:
         return " ".join(text.lower().split())
 
     wanted = flatten(quote)
-    return bool(wanted) and (wanted in flatten(posting.get("title", "")) or wanted in flatten(posting.get("description", "")))
+    return bool(wanted) and (
+        wanted in flatten(posting.get("title", "")) or wanted in flatten(posting.get("description", ""))
+    )
 
 
 def default_currency(country_code: str) -> str:
@@ -122,4 +168,9 @@ def normalise_salary(posting: dict, local_currency: str, rate: float) -> dict:
         return {"annual": None, "status": "implausible"}
     status = {"year": "annual", "month": "monthly_converted", "hour": "hourly_converted"}[period]
     to_annual = PERIOD_FACTORS[period] * rate
-    return {"annual": annual_local * rate, "low": min(amounts) * to_annual, "high": max(amounts) * to_annual, "status": status}
+    return {
+        "annual": annual_local * rate,
+        "low": min(amounts) * to_annual,
+        "high": max(amounts) * to_annual,
+        "status": status,
+    }

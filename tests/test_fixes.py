@@ -68,11 +68,14 @@ class FakeModel:
         return draft("There are 198 open jobs. Pay is shown by few.")
 
 
-@pytest.mark.parametrize("count, attempts, note", [
-    (14, 2, "Only 14 postings found after 2 broader searches; treat findings as directional."),
-    (1, 0, "Only 1 posting found; treat findings as directional."),
-    (100, 2, None),
-])
+@pytest.mark.parametrize(
+    "count, attempts, note",
+    [
+        (14, 2, "Only 14 postings found after 2 broader searches; treat findings as directional."),
+        (1, 0, "Only 1 posting found; treat findings as directional."),
+        (100, 2, None),
+    ],
+)
 async def test_brief_says_when_there_were_too_few_postings(monkeypatch, count, attempts, note):
     monkeypatch.setattr(brief_nodes, "get_structured_model", lambda schema: FakeModel())
     state = brief_state(disclosed=0)
@@ -124,11 +127,14 @@ async def test_outlook_confidence_thresholds(count, confidence):
     assert (await brief_nodes.decide_outlook(state))["outlook"]["confidence"] == confidence
 
 
-@pytest.mark.parametrize("salaries, sentence", [
-    ([(1_800_000, 2_600_000)], "1 posting discloses pay: ₹18–26 lakh a year."),
-    ([(2_200_000, None)], "1 posting discloses pay: ₹22 lakh a year."),
-    ([(1_800_000, 2_600_000), (1_200_000, 1_200_000)], "2 postings disclose pay: ₹18–26 lakh and ₹12 lakh a year."),
-])
+@pytest.mark.parametrize(
+    "salaries, sentence",
+    [
+        ([(1_800_000, 2_600_000)], "1 posting discloses pay: ₹18–26 lakh a year."),
+        ([(2_200_000, None)], "1 posting discloses pay: ₹22 lakh a year."),
+        ([(1_800_000, 2_600_000), (1_200_000, 1_200_000)], "2 postings disclose pay: ₹18–26 lakh and ₹12 lakh a year."),
+    ],
+)
 def test_one_or_two_disclosing_postings_show_their_own_pay(salaries, sentence):
     postings = [{"salary_min": low, "salary_max": high} for low, high in salaries]
     state = brief_state(disclosed=0)
@@ -138,16 +144,24 @@ def test_one_or_two_disclosing_postings_show_their_own_pay(salaries, sentence):
     band = recommend_salary_band(state)
     assert (band["status"], band["confidence"], band["median"]) == ("advertised", "Low", None)
     assert next(fact for fact in build_facts(state) if fact["topic"] == "pay")["statement"] == sentence
-    markdown = "\n".join(recommendations_markdown({
-        "job_title": recommend_job_title(state), "salary_band": band,
-        "lead_skills": recommend_lead_skills(state), "action_points": [],
-    }))
+    markdown = "\n".join(
+        recommendations_markdown(
+            {
+                "job_title": recommend_job_title(state),
+                "salary_band": band,
+                "lead_skills": recommend_lead_skills(state),
+                "action_points": [],
+            }
+        )
+    )
     assert sentence in markdown and "middle 50%" not in markdown
     assert band["display"] == sentence  # the web page shows this text
 
 
 def test_three_disclosing_postings_give_a_band():
-    salaries = [normalise_salary({"salary_min": amount, "salary_max": amount}, "INR", 1.0) for amount in (1e6, 2e6, 3e6)]
+    salaries = [
+        normalise_salary({"salary_min": amount, "salary_max": amount}, "INR", 1.0) for amount in (1e6, 2e6, 3e6)
+    ]
     pay = compute_salary_stats(salaries)
     assert pay["advertised_ranges"] == [] and choose_salary_band(pay)["median"] == 2e6
 
@@ -159,7 +173,10 @@ def test_singular_wording():
     state |= {"postings_analysed": 1, "postings_with_skills": 1, "skill_counts": [], "work_mode_shares": {}}
     state["market_stats"]["fetched_postings"] |= {"count": 1}
     state["market_stats"]["fetched_postings"]["pay"] |= {"postings": 1, "excluded_predicted": 1}
-    state["market_stats"]["adzuna_market"] = {"market_size": 1, "salary_histogram": {"buckets": [{"from": 1, "jobs": 1}], "total_jobs": 1}}
+    state["market_stats"]["adzuna_market"] = {
+        "market_size": 1,
+        "salary_histogram": {"buckets": [{"from": 1, "jobs": 1}], "total_jobs": 1},
+    }
     text = " ".join([fact["statement"] for fact in build_facts(state)] + data_limits(state))
     assert not re.search(r"(?<![\d,.])1 (\w+ )?(jobs|postings|days)\b", text), text
 

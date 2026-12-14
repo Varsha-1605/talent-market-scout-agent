@@ -17,7 +17,12 @@ def pay(low=None, high=None, predicted=False):
 
 
 def test_annual_salary_uses_midpoint():
-    assert normalise_salary(pay(80_000, 100_000), "USD", 1.0) == {"annual": 90_000, "low": 80_000, "high": 100_000, "status": "annual"}
+    assert normalise_salary(pay(80_000, 100_000), "USD", 1.0) == {
+        "annual": 90_000,
+        "low": 80_000,
+        "high": 100_000,
+        "status": "annual",
+    }
 
 
 def test_hourly_salary_becomes_annual():
@@ -101,7 +106,8 @@ def network_down(request):
 async def test_rate_falls_back_to_fixed_table_when_frankfurter_fails(monkeypatch, tmp_path):
     monkeypatch.setattr(exchange_rates, "RATES_CACHE_DIR", tmp_path)  # empty cache
     monkeypatch.setattr(
-        exchange_rates.httpx, "AsyncClient",
+        exchange_rates.httpx,
+        "AsyncClient",
         lambda **kwargs: REAL_ASYNC_CLIENT(transport=httpx.MockTransport(network_down)),
     )
     rate = await get_rate("INR", "USD")

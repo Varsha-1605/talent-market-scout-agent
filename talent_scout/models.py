@@ -33,7 +33,9 @@ class RequestCheck(BaseModel):
     reason: str = Field(description="One sentence explaining the verdict.")
     role: str = Field(description="The role as you understand it.")
     location: str = Field(description="The location as you understand it.")
-    country_code: str = Field(description="Two-letter lowercase ISO country code of the location, e.g. 'in', 'us', 'gb', 'bd'.")
+    country_code: str = Field(
+        description="Two-letter lowercase ISO country code of the location, e.g. 'in', 'us', 'gb', 'bd'."
+    )
     clarifying_questions: list[str] | None = Field(
         min_length=1,
         max_length=3,
@@ -84,8 +86,12 @@ class StatedPay(BaseModel):
     min: float | None = Field(description="Lowest amount as written, or null.")
     max: float | None = Field(description="Highest amount as written, or null.")
     period: Literal["year", "month", "hour", "unknown"] = Field(description="Pay period stated in the text.")
-    currency: str | None = Field(description="Three-letter currency code if stated or obvious (e.g. INR for LPA), else null.")
-    pay_quote: str = Field(description="The exact words from the posting that state the pay, copied character for character.")
+    currency: str | None = Field(
+        description="Three-letter currency code if stated or obvious (e.g. INR for LPA), else null."
+    )
+    pay_quote: str = Field(
+        description="The exact words from the posting that state the pay, copied character for character."
+    )
 
 
 class PostingAnalysis(BaseModel):
@@ -157,7 +163,9 @@ class BriefDraft(BaseModel):
     """What the model writes. Python attaches every number, confidence tag, the band, the outlook label
     and the structured recommendations (job title, salary band, lead skills)."""
 
-    summary: str = Field(description="Exactly 2 sentences: the first on demand, the second on pay, each with its number.")
+    summary: str = Field(
+        description="Exactly 2 sentences: the first on demand, the second on pay, each with its number."
+    )
     insights: list[InsightDraft] = Field(min_length=3, max_length=7)
     action_points: list[ActionPointDraft] = Field(
         max_length=2, description="At most 2 short action points for the client's job ad, each tied to a fact."

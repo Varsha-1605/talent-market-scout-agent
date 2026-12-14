@@ -62,8 +62,14 @@ async def decide_outlook(state: dict) -> dict:
         confidence = cap_at_medium(confidence)
         confidence_note = f"Missing signal: {' and '.join(missing)}, so confidence is at most Medium."
     return {
-        "outlook": {"label": label, "confidence": confidence, "confidence_note": confidence_note, "postings": analysed,
-                    "signals": signals, "rule": OUTLOOK_RULE},
+        "outlook": {
+            "label": label,
+            "confidence": confidence,
+            "confidence_note": confidence_note,
+            "postings": analysed,
+            "signals": signals,
+            "rule": OUTLOOK_RULE,
+        },
         "notes": [
             f"Outlook: {label}, {confidence} confidence (demand {levels['demand']}, pay spread {levels['pay_spread']})."
         ],
@@ -100,10 +106,13 @@ def brief_prompt_input(state: dict, facts: list[dict], recommendations: dict) ->
         for signal in outlook["signals"]
     ]
     band = recommendations["salary_band"]
-    lines += ["", "Already in the brief as structured recommendations (do not repeat them as action points):",
-              f"- job title: {recommendations['job_title']['title'] or 'none'}",
-              f"- salary band: {band['status']}",
-              f"- lead skills: {', '.join(s['skill'] for s in recommendations['lead_skills']['skills']) or 'none'}"]
+    lines += [
+        "",
+        "Already in the brief as structured recommendations (do not repeat them as action points):",
+        f"- job title: {recommendations['job_title']['title'] or 'none'}",
+        f"- salary band: {band['status']}",
+        f"- lead skills: {', '.join(s['skill'] for s in recommendations['lead_skills']['skills']) or 'none'}",
+    ]
     return "\n".join(lines)
 
 
@@ -210,7 +219,9 @@ async def write_brief(state: dict) -> dict:
         elif not used:
             notes.append(f"Dropped an action point that cited no known fact: {point.text}")
         elif min(fact["postings"] for fact in used) < MIN_POSTINGS_FOR_RECOMMENDATION:
-            notes.append(f"Dropped an action point resting on fewer than {MIN_POSTINGS_FOR_RECOMMENDATION} postings: {point.text}")
+            notes.append(
+                f"Dropped an action point resting on fewer than {MIN_POSTINGS_FOR_RECOMMENDATION} postings: {point.text}"
+            )
         else:
             entry = tagged(point.text, used)
             entry.pop("sources")
@@ -222,7 +233,9 @@ async def write_brief(state: dict) -> dict:
     for number, insight in enumerate(draft.insights, start=1):
         used = cited_facts(insight.fact_ids, facts_by_id)
         if f"insight {number}" in problems:
-            notes.append(f"Dropped an insight with numbers not in the facts ({', '.join(problems[f'insight {number}'])}): {insight.text}")
+            notes.append(
+                f"Dropped an insight with numbers not in the facts ({', '.join(problems[f'insight {number}'])}): {insight.text}"
+            )
         elif not used:
             notes.append(f"Dropped an insight that cited no known fact: {insight.text}")
         elif used[0]["id"] in used_by_action_points:
@@ -238,7 +251,9 @@ async def write_brief(state: dict) -> dict:
     for fact in facts:
         if fact["topic"] in MUST_COVER_TOPICS and fact["id"] not in covered:
             insights.append(tagged(fact["statement"], [fact]))
-            notes.append(f"Added the requested-{fact['topic'].split('_', 1)[1].replace('_', ' ')} fact as an insight (the draft left it out).")
+            notes.append(
+                f"Added the requested-{fact['topic'].split('_', 1)[1].replace('_', ' ')} fact as an insight (the draft left it out)."
+            )
     if seniority:
         insights.append(seniority_insight(seniority))
 
@@ -278,8 +293,12 @@ async def write_brief(state: dict) -> dict:
         outlook={**outlook, "reason": reason},
         recommendations=recommendations,
         insights=insights,
-        fetched_postings={**state["market_stats"]["fetched_postings"], "skills": state.get("skill_counts", []),
-                          "work_mode": state.get("work_mode_shares"), "seniority": state.get("seniority_shares")},
+        fetched_postings={
+            **state["market_stats"]["fetched_postings"],
+            "skills": state.get("skill_counts", []),
+            "work_mode": state.get("work_mode_shares"),
+            "seniority": state.get("seniority_shares"),
+        },
         market_wide=market_wide(state),
         exchange_rate=state["market_stats"]["exchange_rate"],
         data_limits=data_limits(state),
@@ -299,7 +318,9 @@ def market_wide(state: dict) -> dict:
     histogram = market.get("salary_histogram")
     if histogram:
         buckets = histogram["buckets"]
-        labelled = [bucket | {"label": histogram_bracket(buckets, i, state["currency"])} for i, bucket in enumerate(buckets)]
+        labelled = [
+            bucket | {"label": histogram_bracket(buckets, i, state["currency"])} for i, bucket in enumerate(buckets)
+        ]
         market["salary_histogram"] = histogram | {"buckets": labelled, "note": HISTOGRAM_NOTE}
     return market
 

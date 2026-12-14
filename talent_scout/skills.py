@@ -100,7 +100,9 @@ def check_skill_groups(names: list[str], groups: list[dict]) -> tuple[dict[str, 
         for member in members:
             if times_grouped[member] == 1:
                 display_for[member] = display
-    problems.extend(f"'{name}' was in two groups, so it stays separate" for name, count in times_grouped.items() if count > 1)
+    problems.extend(
+        f"'{name}' was in two groups, so it stays separate" for name, count in times_grouped.items() if count > 1
+    )
     for name in names:
         display_for.setdefault(name, name)  # left out of all groups, or in two groups
     return display_for, problems
@@ -126,7 +128,9 @@ def count_shares(values: list[str]) -> dict:
     """Count and share of each value, e.g. work modes: {"remote": {"postings": 3, "share": 0.3}, ...}."""
     counts = Counter(values)
     total = len(values)
-    return {value: {"postings": count, "share": count / total if total else 0.0} for value, count in counts.most_common()}
+    return {
+        value: {"postings": count, "share": count / total if total else 0.0} for value, count in counts.most_common()
+    }
 
 
 # Words in the user's seniority answer (e.g. "mid-level") -> the level the analysis uses.

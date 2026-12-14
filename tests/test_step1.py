@@ -27,8 +27,13 @@ def test_route_after_clarify():
 
 def make_check(questions, is_clear=False):
     return RequestCheck(
-        is_clear=is_clear, reason="r", role="Engineer", location="Texas", country_code="us",
-        clarifying_questions=questions, location_is_broad_area=True,
+        is_clear=is_clear,
+        reason="r",
+        role="Engineer",
+        location="Texas",
+        country_code="us",
+        clarifying_questions=questions,
+        location_is_broad_area=True,
     )
 
 
@@ -60,7 +65,9 @@ def test_follow_up_questions_for_broad_area_and_no_seniority():
 
 
 def test_follow_up_questions_for_city_with_seniority_given():
-    assert add_follow_up_questions(["Which kind of manager?"], "Bangalore", False, "senior") == ["Which kind of manager?"]
+    assert add_follow_up_questions(["Which kind of manager?"], "Bangalore", False, "senior") == [
+        "Which kind of manager?"
+    ]
 
 
 def test_follow_up_questions_never_more_than_three():

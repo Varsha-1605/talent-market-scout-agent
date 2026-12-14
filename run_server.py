@@ -1,7 +1,7 @@
 """Starts the web server.
 
-    uv run run_server.py                      # http://127.0.0.1:8000
-    uv run run_server.py --host 0.0.0.0       # reachable from other machines (e.g. in a container)
+uv run run_server.py                      # http://127.0.0.1:8000
+uv run run_server.py --host 0.0.0.0       # reachable from other machines (e.g. in a container)
 """
 
 import argparse

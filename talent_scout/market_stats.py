@@ -23,6 +23,7 @@ def one_per_key(salaries: list[dict], key_of) -> list[dict]:
 def collapse_repeats(salaries: list[dict]) -> list[dict]:
     """So one employer's repeated ads can't dominate: one salary per employer and title, then one per
     employer and pay range (the same pay on differently titled ads)."""
+
     def title_key(salary):
         return (salary["employer"], salary["title"]) if salary.get("employer") else None
 
@@ -57,7 +58,9 @@ def compute_salary_stats(salaries: list[dict]) -> dict:
         "p75": None,
         "pay_spread": None,  # (p75 - p25) / median
         # With too few for a band, each posting's own range is shown instead.
-        "advertised_ranges": [{"low": s["low"], "high": s["high"]} for s in used] if len(used) < MIN_PAY_POSTINGS_FOR_BAND else [],
+        "advertised_ranges": [{"low": s["low"], "high": s["high"]} for s in used]
+        if len(used) < MIN_PAY_POSTINGS_FOR_BAND
+        else [],
         "hourly_converted": statuses["hourly_converted"],
         "monthly_converted": statuses["monthly_converted"],
         "excluded_predicted": statuses["predicted"],
@@ -87,7 +90,9 @@ def posting_age_days(created: str, now: datetime) -> float | None:
 def compute_recency(postings: list[dict], now: datetime | None = None) -> dict:
     """How recent the postings are: counts and shares in the last 7 and 30 days, and the median age."""
     now = now or datetime.now(timezone.utc)
-    ages = [age for age in (posting_age_days(posting.get("created", ""), now) for posting in postings) if age is not None]
+    ages = [
+        age for age in (posting_age_days(posting.get("created", ""), now) for posting in postings) if age is not None
+    ]
     last_7 = sum(1 for age in ages if age <= 7)
     last_30 = sum(1 for age in ages if age <= 30)
     total = len(postings)

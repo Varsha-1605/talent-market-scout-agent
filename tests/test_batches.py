@@ -33,6 +33,8 @@ def test_send_batches_makes_one_send_per_50_postings():
 
 
 SKILLS_PER_POSTING = [["Postgres", "postgresql", "PostgreSQL", "SQL"], ["PostgreSQL", "Node JS"], ["Python", "node.js"]]
+
+
 # A fixed SkillGroups result, as the model would return it (no model call in these tests).
 def members(*pairs: tuple[str, str]) -> list[dict]:
     return [{"name": name, "relation": relation} for name, relation in pairs]
@@ -41,28 +43,34 @@ def members(*pairs: tuple[str, str]) -> list[dict]:
 FIXED_GROUPS = [{"display_name": "PostgreSQL", "members": members(("Postgres", "spelling"))}]
 
 
-@pytest.mark.parametrize("name, display, relation", [
-    ("RESTful APIs", "REST API", "spelling"),
-    ("React.js", "React", "spelling"),
-    ("CSS3", "CSS", "version"),
-    ("OAuth 2.0", "OAuth", "version"),
-    ("Amazon Web Services", "AWS", "abbreviation"),
-    ("Microsoft Azure", "Azure", "full_name"),
-    ("Apache Kafka", "Kafka", "full_name"),
-])
+@pytest.mark.parametrize(
+    "name, display, relation",
+    [
+        ("RESTful APIs", "REST API", "spelling"),
+        ("React.js", "React", "spelling"),
+        ("CSS3", "CSS", "version"),
+        ("OAuth 2.0", "OAuth", "version"),
+        ("Amazon Web Services", "AWS", "abbreviation"),
+        ("Microsoft Azure", "Azure", "full_name"),
+        ("Apache Kafka", "Kafka", "full_name"),
+    ],
+)
 def test_real_variants_are_confirmed(name, display, relation):
     assert relation_holds(name, display, relation)
 
 
-@pytest.mark.parametrize("name, display, relation", [
-    ("SQL", "PL/SQL", "spelling"),  # wrong merges the models made in live runs
-    ("SQL", "PL/SQL", "full_name"),
-    ("4G LTE", "5G NR", "version"),
-    ("VB.NET", ".NET", "version"),
-    ("Java", "JavaScript", "abbreviation"),
-    ("C", "C#", "spelling"),
-    ("React", "JavaScript", "full_name"),
-])
+@pytest.mark.parametrize(
+    "name, display, relation",
+    [
+        ("SQL", "PL/SQL", "spelling"),  # wrong merges the models made in live runs
+        ("SQL", "PL/SQL", "full_name"),
+        ("4G LTE", "5G NR", "version"),
+        ("VB.NET", ".NET", "version"),
+        ("Java", "JavaScript", "abbreviation"),
+        ("C", "C#", "spelling"),
+        ("React", "JavaScript", "full_name"),
+    ],
+)
 def test_wrong_merges_are_not_confirmed(name, display, relation):
     assert not relation_holds(name, display, relation)
 
@@ -195,8 +203,16 @@ async def test_text_pay_rejected_when_quote_is_not_in_posting():
 
 
 async def test_text_pay_ignored_when_adzuna_has_real_pay():
-    postings = [{"id": "1", "title": "Data Analyst", "description": "CTC 6-10 LPA", "salary_min": 1_200_000,
-                 "salary_max": 1_200_000, "salary_is_predicted": False}]
+    postings = [
+        {
+            "id": "1",
+            "title": "Data Analyst",
+            "description": "CTC 6-10 LPA",
+            "salary_min": 1_200_000,
+            "salary_max": 1_200_000,
+            "salary_is_predicted": False,
+        }
+    ]
     pay, accepted, rejected = await compute_pay_with_posting_text(pay_state(postings), {"1": stated("CTC 6-10 LPA")})
     assert (accepted, rejected) == (0, 0)
     assert pay["median"] == 1_200_000 and pay["disclosed_from_text"] == 0
@@ -209,9 +225,11 @@ class FailingModel:
 
 class OneAnswerModel:
     async def ainvoke(self, messages):
-        return BatchAnalysis(postings=[PostingAnalysis(
-            posting_id="0", skills=["SQL"], work_mode="remote", seniority="mid", stated_pay=None
-        )])
+        return BatchAnalysis(
+            postings=[
+                PostingAnalysis(posting_id="0", skills=["SQL"], work_mode="remote", seniority="mid", stated_pay=None)
+            ]
+        )
 
 
 async def test_failed_batch_is_skipped_and_noted(monkeypatch):
@@ -229,8 +247,12 @@ async def test_failed_batch_is_skipped_and_noted(monkeypatch):
         "postings": postings,
         "request": {},
         "batch_results": failed["batch_results"] + worked["batch_results"],
-        "market_stats": {"currency": "INR", "local_currency": "INR", "exchange_rate": {"rate": 1.0},
-                         "fetched_postings": {}},
+        "market_stats": {
+            "currency": "INR",
+            "local_currency": "INR",
+            "exchange_rate": {"rate": 1.0},
+            "fetched_postings": {},
+        },
     }
     merged = await nodes.merge_batch_results(state)
     assert any("Batch 1 could not be analysed" in note for note in merged["notes"])
@@ -248,10 +270,14 @@ class ForgetfulModel:
         self.calls += 1
         sent = json.loads(messages[1].content)
         answered = [] if self.never_answers else [sent[0]]
-        return BatchAnalysis(postings=[
-            PostingAnalysis(posting_id=p["id"], skills=["SQL"], work_mode="unknown", seniority="unknown", stated_pay=None)
-            for p in answered
-        ])
+        return BatchAnalysis(
+            postings=[
+                PostingAnalysis(
+                    posting_id=p["id"], skills=["SQL"], work_mode="unknown", seniority="unknown", stated_pay=None
+                )
+                for p in answered
+            ]
+        )
 
 
 async def test_missing_postings_are_retried_once(monkeypatch):
@@ -273,7 +299,15 @@ async def test_postings_still_missing_are_counted(monkeypatch):
 
 
 async def test_text_pay_replaces_an_adzuna_estimate():
-    postings = [{"id": "1", "title": "Data Analyst", "description": "CTC 6-10 LPA", "salary_min": 2_000_000,
-                 "salary_max": 2_000_000, "salary_is_predicted": True}]
+    postings = [
+        {
+            "id": "1",
+            "title": "Data Analyst",
+            "description": "CTC 6-10 LPA",
+            "salary_min": 2_000_000,
+            "salary_max": 2_000_000,
+            "salary_is_predicted": True,
+        }
+    ]
     pay, accepted, _ = await compute_pay_with_posting_text(pay_state(postings), {"1": stated("CTC 6-10 LPA")})
     assert accepted == 1 and pay["median"] == 800_000
