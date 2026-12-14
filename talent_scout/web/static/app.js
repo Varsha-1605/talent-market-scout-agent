@@ -110,7 +110,11 @@ async function follow() {
   } else if (report.status === "waiting_for_plan") {
     showPlan(threadId, report.plan);
   } else if (report.status === "done") {
-    await showBrief(threadId);
+    try {
+      await showBrief(threadId);
+    } catch (error) {
+      showMessage(`The brief could not be loaded (${error.message}). Refresh the page to try again.`);
+    }
   } else {
     showMessage(report.error); // "error" or "interrupted"
   }

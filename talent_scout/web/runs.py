@@ -6,12 +6,15 @@ so a paused or finished run is still found after a restart.
 
 import asyncio
 import logging
+import time
 
+from langgraph.checkpoint.memory import MemorySaver
 from langgraph.types import Command
 
 logger = logging.getLogger(__name__)
 
 PAUSE_STATUSES = {"questions": "waiting_for_answers", "plan": "waiting_for_plan"}
+FINISHED_RUN_KEPT_SECONDS = 24 * 60 * 60  # then a finished run is dropped from this server's memory
 INTERRUPTED_MESSAGE = "This run was interrupted mid-step; please start a new run."
 
 
@@ -29,6 +32,7 @@ class RunManager:
         self.tasks: dict[str, asyncio.Task] = {}
         self.steps_done: dict[str, list[str]] = {}
         self.errors: dict[str, str] = {}
+        self.finished_at: dict[str, float] = {}  # time.monotonic() when a run ended, in success or failure
         self.lock = asyncio.Lock()  # so one pause can't be answered twice
 
     def start(self, thread_id: str, graph_input: dict | Command) -> None:
@@ -37,9 +41,12 @@ class RunManager:
         self.tasks[thread_id] = asyncio.create_task(self.drive(thread_id, graph_input))
 
     async def drive(self, thread_id: str, graph_input: dict | Command) -> None:
+        await self.forget_old_runs()
         steps = self.steps_done.setdefault(thread_id, [])
+        paused = False
         try:
             async for update in self.graph.astream(graph_input, config_for(thread_id), stream_mode="updates"):
+                paused = paused or "__interrupt__" in update
                 for node in update:
                     # Parallel batches report one update each; list the step once.
                     if node != "__interrupt__" and steps[-1:] != [node]:
@@ -47,6 +54,22 @@ class RunManager:
         except Exception as error:  # shown as the run's status; the server keeps running
             logger.exception("Run %s failed", thread_id)
             self.errors[thread_id] = f"The run failed ({type(error).__name__}). Please start a new run."
+        if not paused:  # a run waiting at a pause is not finished
+            self.finished_at[thread_id] = time.monotonic()
+
+    async def forget_old_runs(self) -> None:
+        """Drop runs that finished long ago. In Postgres mode their results stay in the database; in memory
+        mode the checkpoints are the only copy, so they are deleted too."""
+        oldest_kept = time.monotonic() - FINISHED_RUN_KEPT_SECONDS
+        forgotten = [thread_id for thread_id, finished in self.finished_at.items() if finished <= oldest_kept]
+        for thread_id in forgotten:
+            del self.finished_at[thread_id]
+            self.tasks.pop(thread_id, None)
+            self.steps_done.pop(thread_id, None)
+            self.errors.pop(thread_id, None)
+        if isinstance(self.graph.checkpointer, MemorySaver):
+            for thread_id in forgotten:
+                await self.graph.checkpointer.adelete_thread(thread_id)
 
     async def status(self, thread_id: str) -> dict:
         """What the run is doing: running, waiting at a pause, done, error or interrupted."""

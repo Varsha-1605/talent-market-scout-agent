@@ -14,6 +14,7 @@ from langgraph.types import interrupt
 from talent_scout.nodes import load_preferences
 from talent_scout.state import AgentState
 from talent_scout.web import app as web_app
+from talent_scout.web import runs as web_runs
 from talent_scout.web.app import create_app
 from talent_scout.web.rate_limit import RunLimiter
 
@@ -195,3 +196,17 @@ def test_a_run_cut_off_mid_step_says_so():
     with make_client(storage) as restarted:
         report = restarted.get(f"/api/runs/{thread_id}").json()
         assert report["status"] == "interrupted" and "start a new run" in report["error"]
+
+
+def test_a_finished_run_is_forgotten_after_a_while_but_a_paused_one_is_not(monkeypatch):
+    with make_client() as client:
+        paused = start(client).json()["thread_id"]
+        wait_for_status(client, paused, "waiting_for_answers")
+        finished = start(client, role="Boom").json()["thread_id"]
+        wait_for_status(client, finished, "error")
+
+        monkeypatch.setattr(web_runs, "FINISHED_RUN_KEPT_SECONDS", 0)
+        wait_for_status(client, start(client).json()["thread_id"], "waiting_for_answers")
+
+        assert client.get(f"/api/runs/{finished}").status_code == 404
+        assert client.get(f"/api/runs/{paused}").json()["status"] == "waiting_for_answers"
