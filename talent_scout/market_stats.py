@@ -11,24 +11,37 @@ from talent_scout.scoring import MIN_PAY_POSTINGS_FOR_BAND
 USED_STATUSES = ("annual", "hourly_converted", "monthly_converted")
 
 
-def one_per_job(salaries: list[dict]) -> list[dict]:
-    """One salary for each employer and title (its "job_key"), so an ad posted many times counts once.
-    Where the repeats differ, the middle one is kept. A salary without a job_key is always kept."""
+def one_per_key(salaries: list[dict], key_of) -> list[dict]:
+    """One salary for each key, taking the middle one where they differ. A salary whose key is None is kept."""
     groups = {}
     for number, salary in enumerate(salaries):
-        groups.setdefault(salary.get("job_key") or number, []).append(salary)
+        key = key_of(salary)
+        groups.setdefault(number if key is None else key, []).append(salary)
     return [sorted(group, key=lambda s: s["annual"])[(len(group) - 1) // 2] for group in groups.values()]
+
+
+def collapse_repeats(salaries: list[dict]) -> list[dict]:
+    """So one employer's repeated ads can't dominate: one salary per employer and title, then one per
+    employer and pay range (the same pay on differently titled ads)."""
+    def title_key(salary):
+        return (salary["employer"], salary["title"]) if salary.get("employer") else None
+
+    def range_key(salary):
+        return (salary["employer"], salary["low"], salary["high"]) if salary.get("employer") else None
+
+    return one_per_key(one_per_key(salaries, title_key), range_key)
 
 
 def compute_salary_stats(salaries: list[dict]) -> dict:
     """Pay statistics from normalised salaries (one per posting, see salary.normalise_salary).
 
-    Median and middle 50% (25th-75th percentile) use only disclosed, usable pay, once per employer and title:
+    Median and middle 50% (25th-75th percentile) use only disclosed, usable pay, with one employer's repeats
+    counted once (see collapse_repeats):
     "disclosed" counts those salaries, "disclosed_postings" the postings that show pay.
     """
     statuses = Counter(salary["status"] for salary in salaries)
     with_pay = [salary for salary in salaries if salary["status"] in USED_STATUSES]
-    used = one_per_job(with_pay)
+    used = collapse_repeats(with_pay)
     amounts = sorted(salary["annual"] for salary in used)
     stats = {
         "postings": len(salaries),

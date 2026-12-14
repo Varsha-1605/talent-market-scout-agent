@@ -55,19 +55,38 @@ def employer_key(name: str) -> str:
     return " ".join(words)
 
 
-def dedupe_postings(postings: list[dict]) -> list[dict]:
-    """Remove duplicates: first by Adzuna id, then by the same title + company + location.
+def has_advertised_pay(posting: dict) -> bool:
+    """True if the ad's salary fields hold the employer's own pay, not Adzuna's estimate."""
+    return bool(posting.get("salary_min") or posting.get("salary_max")) and not posting.get("salary_is_predicted")
 
-    The second check catches the same job posted twice under different ids. The first copy is kept.
+
+def dedupe_postings(postings: list[dict], repeated_ids: set[str] | None = None) -> list[dict]:
+    """Remove duplicates: the same Adzuna id, or an ad already kept from the same employer with the same
+    title and either the same location or the same description text (one ad repeated across places).
+    The title must match too: Adzuna gives only the start of the text, often the employer's introduction.
+
+    A copy that shows pay is kept over one that doesn't. The ids of repeated ads (same employer, different
+    Adzuna id) are added to repeated_ids, so they can be counted.
     """
     seen_ids = set()
     seen_jobs = set()
+    seen_texts = set()
     unique = []
-    for posting in postings:
-        job_key = (normalise_text(posting["title"]), employer_key(posting["company"]), normalise_text(posting["location"]))
-        if posting["id"] in seen_ids or job_key in seen_jobs:
+    for posting in sorted(postings, key=lambda p: not has_advertised_pay(p)):  # a stable sort
+        if posting["id"] in seen_ids:
             continue
         seen_ids.add(posting["id"])
+        employer = employer_key(posting["company"])
+        title = normalise_text(posting["title"])
+        job_key = (title, employer, normalise_text(posting["location"]))
+        text = normalise_text(posting.get("description", ""))
+        text_key = (employer, title, text) if employer and text else None
+        if job_key in seen_jobs or text_key in seen_texts:
+            if repeated_ids is not None:
+                repeated_ids.add(posting["id"])
+            continue
         seen_jobs.add(job_key)
+        if text_key:
+            seen_texts.add(text_key)
         unique.append(posting)
     return unique

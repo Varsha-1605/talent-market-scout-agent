@@ -142,11 +142,11 @@ def build_facts(state: dict) -> list[dict]:
             money = {key: format_money(band[key], currency) for key in ("low", "median", "high")}
             statement = (
                 f"Disclosed annual pay: median {money['median']}; the middle 50% earn {money['low']} to "
-                f"{money['high']} ({count_of(band['disclosed'], 'salary', 'salaries')}, one per employer and title)."
+                f"{money['high']} ({count_of(band['disclosed'], 'salary', 'salaries')}, each employer's repeats counted once)."
             )
             if band["disclosed"] >= MIN_PAY_POSTINGS_FOR_SPREAD:
                 statement += f" The pay spread is {format_percent(pay['pay_spread'])} of the median."
-        add_fact(facts, "pay", statement, band["disclosed"], "salaries (one per employer and title)", band["confidence"], FETCHED)
+        add_fact(facts, "pay", statement, band["disclosed"], "salaries (each employer's repeats counted once)", band["confidence"], FETCHED)
 
     add_fact(
         facts, "pay_disclosure",
@@ -305,7 +305,7 @@ def recommend_salary_band(state: dict) -> dict:
         display = (
             f"{format_money(band['low'], currency)} – {format_money(band['high'], currency)} a year "
             f"(middle 50%; median {format_money(band['median'], currency)}), from "
-            f"{count_of(band['disclosed'], 'disclosed salary', 'disclosed salaries')} (one per employer and title)."
+            f"{count_of(band['disclosed'], 'disclosed salary', 'disclosed salaries')} (each employer's repeats counted once)."
         )
     return {"status": status, "display": display, "low": band["low"], "median": band["median"], "high": band["high"], "currency": currency,
             "advertised_ranges": band["advertised_ranges"],

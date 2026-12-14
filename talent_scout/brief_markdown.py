@@ -49,7 +49,7 @@ def recommendations_markdown(recommendations: dict) -> list[str]:
         lines.append(
             f"**{format_money(band['low'], currency)} – {format_money(band['high'], currency)}** a year "
             f"(middle 50%; median {format_money(band['median'], currency)}), from "
-            f"{count_of(band['disclosed'], 'disclosed salary', 'disclosed salaries')} (one per employer and title). "
+            f"{count_of(band['disclosed'], 'disclosed salary', 'disclosed salaries')} (each employer's repeats counted once). "
             f"*Confidence: {band['confidence']}*"
         )
         if band["status"] == "indicative":
@@ -178,13 +178,14 @@ def method_markdown(method: dict, currency_source: str, currency: str) -> list[s
         f"postings from the last {method['days']} days"
         + (f" (the search was widened {method['broadening_attempts']} time(s))" if method["broadening_attempts"] else "")
     )
-    lines.append(f"- **Postings analysed:** {format_count(method['postings_analysed'])}, after removing duplicates and off-title postings")
+    lines.append(f"- **Postings analysed:** {format_count(method['postings_analysed'])}, after removing duplicates and off-title postings; "
+                 f"{count_of(method['repeated_ads_collapsed'], 'repeated ad')} from the same employer collapsed")
     sources = method["pay_sources"]
     lines.append(
         f"- **Pay sources:** {format_count(sources['adzuna_salary_fields'])} from the ads' salary fields, "
         f"{format_count(sources['ad_text'])} written in the ad text (each quote checked word for word); "
         f"{format_count(sources['adzuna_estimates_left_out'])} Adzuna estimates left out; "
-        f"{format_count(sources['duplicates_collapsed'])} repeated salaries (same employer and title) counted once. "
+        f"{format_count(sources['duplicates_collapsed'])} repeated salaries (same employer, with the same title or pay range) counted once. "
         f"Pay is shown in {currency} ({currency_source})."
     )
     cache = "cache on: Adzuna responses up to 24 hours old may be reused" if method["cache_used"] else "fresh Adzuna data, no cache"

@@ -341,6 +341,7 @@ def method(state: dict, processing_time: float) -> dict:
         "area_covered": state["data_area"],
         "broadening_attempts": state.get("broaden_attempts", 0),
         "postings_analysed": state.get("postings_analysed", len(state["postings"])),
+        "repeated_ads_collapsed": len(state.get("repeated_ad_ids") or []),
         "pay_sources": {
             "adzuna_salary_fields": pay["disclosed_postings"] - pay["disclosed_from_text"],
             "ad_text": pay["disclosed_from_text"],

@@ -49,17 +49,48 @@ def test_company_name_variants_dedupe_and_count_as_one_employer():
     assert top_employers(postings) == [{"company": "ATTAINX", "postings": 2}]
 
 
-def test_pay_counts_one_salary_per_employer_and_title():
-    def salary(annual, job_key):
-        return {"status": "annual", "annual": annual, "low": annual, "high": annual, "job_key": job_key}
+def test_one_employers_identical_text_counts_once():
+    def ad(number, company, title, location, text, pay=None):
+        return {"id": str(number), "company": company, "title": title, "location": location, "description": text,
+                "salary_min": pay, "salary_max": pay, "salary_is_predicted": False}
 
-    repeated = [salary(170_000, ("attainx", "software engineer"))] * 10
-    others = [salary(100_000, ("acme", "software engineer")), salary(120_000, ("attainx", "data engineer")),
-              salary(140_000, None), salary(140_000, None)]  # no employer name: never collapsed
+    postings = [
+        ad(1, "Elastic", "Software Engineer", "Austin", "We build search."),
+        ad(2, "Elastic Inc.", "software engineer", "Dallas", "We build  SEARCH", pay=100_000),  # the same ad
+        ad(3, "Elastic", "Software Engineer", "Houston", "Another team."),
+        ad(4, "Oracle", "Software Engineer", "Austin", "We build search."),  # another employer
+        ad(5, "", "Software Engineer", "Austin", "No name."),
+        ad(6, "", "Software Engineer", "Dallas", "No name."),  # no employer: texts are not compared
+        ad(7, "Elastic", "Storage Engineer", "Dallas", "We build search."),  # same employer and text, another title
+    ]
+    repeated = set()
+    kept = dedupe_postings(postings + postings, repeated)
+    assert sorted(p["id"] for p in kept) == ["2", "3", "4", "5", "6", "7"]  # the copy that shows pay is kept
+    assert repeated == {"1"}
+
+
+def salary(annual, employer, title, high=None):
+    return {"status": "annual", "annual": annual, "low": annual, "high": high or annual, "employer": employer,
+            "title": title}
+
+
+def test_pay_counts_one_salary_per_employer_and_title():
+    repeated = [salary(170_000 + n, "attainx", "software engineer") for n in range(10)]  # different amounts
+    others = [salary(100_000, "acme", "software engineer"), salary(120_000, "attainx", "data engineer"),
+              salary(140_000, "", "software engineer"), salary(140_000, "", "software engineer")]  # no employer name
     stats = compute_salary_stats(repeated + others + [{"status": "missing", "annual": None}])
     assert (stats["disclosed"], stats["disclosed_postings"], stats["duplicates_collapsed"]) == (5, 14, 9)
     assert stats["median"] == 140_000
     assert stats["disclosure_share"] == pytest.approx(14 / 15)
+
+
+def test_pay_counts_one_salary_per_employer_and_pay_range():
+    same_range = [salary(170_000, "attainx", f"programmer {n}", high=180_000) for n in range(5)]
+    others = [salary(170_000, "attainx", "lead programmer", high=200_000),  # another range
+              salary(170_000, "acme", "programmer", high=180_000),  # another employer
+              salary(170_000, "", "programmer", high=180_000), salary(170_000, "", "tester", high=180_000)]
+    stats = compute_salary_stats(same_range + others)
+    assert (stats["disclosed"], stats["duplicates_collapsed"]) == (5, 4)
 
 
 @pytest.mark.parametrize("days, noted", [(30, False), (15, True), (60, True)])

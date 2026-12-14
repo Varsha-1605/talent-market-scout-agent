@@ -205,7 +205,7 @@ class SalaryBandRecommendation(BaseModel):
     high: float | None
     advertised_ranges: list[dict]  # {"low", "high"} per posting, only when status is "advertised"
     currency: str
-    disclosed: int  # disclosed salaries, one per employer and title
+    disclosed: int  # disclosed salaries, each employer's repeats counted once
     confidence: Confidence | None
     note: str | None  # thin-data note
     caveat: str | None  # e.g. most postings are a different seniority than requested

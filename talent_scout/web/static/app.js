@@ -293,7 +293,8 @@ function runNoteParts(brief) {
     `Plan edits: ${method.plan_edits.join(" · ") || "none"}`,
     `Searched: ${method.titles_searched.join(", ")} in ${method.area_covered}, last ${method.days} days`,
     `Postings analysed: ${method.postings_analysed}`,
-    `Repeated salaries (same employer and title) counted once: ${method.pay_sources.duplicates_collapsed}`,
+    `Repeated ads from the same employer collapsed: ${method.repeated_ads_collapsed}`,
+    `Repeated salaries (same employer, same title or pay range) counted once: ${method.pay_sources.duplicates_collapsed}`,
     `Processing time: ${method.processing_time_seconds} seconds (your answers and approval not counted)`,
   ];
   const log = element("details", {}, element("summary", {}, "Full run log"), bulletList(brief.run_notes));

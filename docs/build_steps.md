@@ -473,6 +473,22 @@ Added while building: `parse_pay_quote()` skips numbers followed by "years" or "
 
 ---
 
+## More fixes: repeated ad text
+
+**Task:**
+- Ads with the same employer, title and description text count once, before trimming to the target; the run notes say how many were collapsed.
+- Pay also counts one salary per employer and identical pay range.
+
+**Expected:**
+- [x] Unit tests pass
+- [ ] Brief reviewed by the user
+
+**Summary:**
+- **Wanted:** one ad repeated across places or titles can't skew skills, work mode, seniority, employers or pay.
+- **Got:** 182 tests pass. Engineer, Texas (target 50) collapsed 87 repeated ads. Comparing text alone also merged differently titled jobs (Adzuna gives only the first 500 characters), so the title must match too.
+
+---
+
 ## Step 12: Samples and docs
 
 **Task:**

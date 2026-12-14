@@ -39,6 +39,7 @@ class AgentState(TypedDict, total=False):
     adzuna_retries: int  # retries after 429, 5xx or timeouts
     fetch_errors: list[str]  # Adzuna errors from the latest fetch (empty if none)
     postings: list[dict]  # relevant postings, de-duplicated, across all fetches
+    repeated_ad_ids: list[str]  # ids of relevant ads left out as repeats of one already kept
     postings_trimmed: bool  # True when only the most recent postings were kept (more matched than the target)
     data_area: str  # the area the fetched data covers (may be wider than the request after broadening)
     market_size: int | None  # Adzuna's total count of matching jobs (market-wide, not what we fetched)

@@ -312,17 +312,24 @@ async def fetch_postings(state: dict) -> dict:
             counts_by_title[report["what"]] = report["count"]
     errors = list(dict.fromkeys(errors))  # the same error from several calls is listed once
 
-    unique_new = dedupe_postings(new_postings)
-    relevant_new = [posting for posting in unique_new if is_relevant(posting["title"], plan["title_variants"])]
-    all_relevant = dedupe_postings(state.get("postings", []) + relevant_new)
+    # Off-title ads are dropped first, so one of them can't stand in for a relevant ad with the same text.
+    distinct_new = list({posting["id"]: posting for posting in new_postings}.values())
+    relevant_new = [posting for posting in distinct_new if is_relevant(posting["title"], plan["title_variants"])]
+    repeated_ids = set(state.get("repeated_ad_ids") or [])
+    all_relevant = dedupe_postings(state.get("postings", []) + relevant_new, repeated_ids)
     all_postings = keep_most_recent(all_relevant, plan["target_postings"])
 
     market_size = counts_by_title.get(main_title, max(counts_by_title.values(), default=state.get("market_size")))
     notes.append(
         f"Fetched {count_of(len(new_postings), 'posting')} (Adzuna calls: {calls}, from cache: {cache_hits}, retries: {retries}); "
-        f"{len(unique_new)} after removing duplicates; {len(relevant_new)} {verb(len(relevant_new), 'matches', 'match')} the planned titles. "
+        f"{count_of(len(distinct_new), 'distinct ad')}; {len(relevant_new)} {verb(len(relevant_new), 'matches', 'match')} the planned titles. "
         f"Postings kept so far: {len(all_postings)}."
     )
+    if repeated_ids:
+        notes.append(
+            f"Collapsed {count_of(len(repeated_ids), 'repeated ad')} so far (same employer and title, with the same text "
+            "or location)."
+        )
     if len(all_relevant) > len(all_postings):
         notes.append(
             f"Kept the {len(all_postings)} most recent of {len(all_relevant)} relevant postings "
@@ -338,6 +345,7 @@ async def fetch_postings(state: dict) -> dict:
     notes.extend(f"Adzuna error: {error}" for error in errors)
     update = {
         "postings": all_postings,
+        "repeated_ad_ids": sorted(repeated_ids),
         "postings_trimmed": len(all_relevant) > len(all_postings),
         "market_size": market_size,
         "adzuna_calls_used": calls_used + calls,
@@ -537,8 +545,8 @@ async def merge_batch_results(state: dict) -> dict:
     )
     if pay["duplicates_collapsed"]:
         notes.append(
-            f"Pay: {count_of(pay['duplicates_collapsed'], 'repeated salary', 'repeated salaries')} from the same employer "
-            f"and title {verb(pay['duplicates_collapsed'], 'was', 'were')} collapsed, leaving "
+            f"Pay: {count_of(pay['duplicates_collapsed'], 'repeated salary', 'repeated salaries')} (same employer, with the "
+            f"same title or pay range) {verb(pay['duplicates_collapsed'], 'was', 'were')} collapsed, leaving "
             f"{count_of(pay['disclosed'], 'salary', 'salaries')} for the band and spread."
         )
     if text_pay_accepted or text_pay_rejected:
@@ -622,8 +630,8 @@ async def compute_pay_with_posting_text(state: dict, analyses: dict) -> tuple[di
         accepted += 1
         salaries.append(salary)
     for posting, salary in zip(state["postings"], salaries):  # one salary was added per posting, in order
-        employer = employer_key(posting.get("company", ""))
-        salary["job_key"] = (employer, normalise_text(posting.get("title", ""))) if employer else None
+        salary["employer"] = employer_key(posting.get("company", ""))
+        salary["title"] = normalise_text(posting.get("title", ""))
     return compute_salary_stats(salaries), accepted, rejected
 
 
