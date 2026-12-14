@@ -8,7 +8,7 @@ from test_fixes import FakeModel
 
 from talent_scout import brief_nodes, nodes
 from talent_scout.brief_facts import build_facts, data_limits, recommend_job_title
-from talent_scout.brief_markdown import write_brief_markdown
+from talent_scout.brief_markdown import write_brief_markdown, write_questions_markdown
 from talent_scout.market_stats import compute_salary_stats, top_employers
 from talent_scout.plan_edits import describe_plan_changes
 from talent_scout.postings import dedupe_postings, employer_key
@@ -32,7 +32,7 @@ def test_recommended_title_and_its_note(titles, recommended, has_note):
 def test_a_title_added_by_broadening_is_not_recommended():
     state = {"postings": [{"title": "Programmer Analyst"}] * 40 + [{"title": "Software Engineer"}] * 20,
              "search_plan": PLAN | {"title_variants": ["Software Engineer", "Programmer Analyst"]},
-             "approved_titles": ["Software Engineer"]}
+             "approved_plan": PLAN | {"title_variants": ["Software Engineer"]}}
     assert recommend_job_title(state)["title"] == "Software Engineer"
 
 
@@ -170,6 +170,15 @@ async def test_processing_time_leaves_out_the_pauses(monkeypatch):
     assert "**Salary histogram: 5 jobs.**" in markdown and "can't be filtered by date" in markdown
     assert brief["market_wide"]["salary_histogram"]["buckets"][0]["label"] == "up to ₹10 lakh"
     assert "- Recency: Not reported: test." in markdown
+
+
+def test_questions_file_shows_the_plan_as_approved():
+    state = {"request": {"role": "Engineer", "location": "Texas"}, "approved_plan": PLAN,
+             "search_plan": PLAN | {"max_days_old": 60}}  # broadened after approval
+    text = write_questions_markdown(state)
+    assert "No clarifying questions were needed." in text
+    assert "- Titles: Software Engineer, Software Developer, Systems Engineer" in text
+    assert "- Date range: last 30 days" in text and "- Target: 500 postings" in text
 
 
 def test_plan_edits_in_plain_words():

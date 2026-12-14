@@ -195,7 +195,7 @@ def method_markdown(method: dict, currency_source: str, currency: str) -> list[s
 
 
 def write_questions_markdown(state: dict) -> str:
-    """The clarifying questions and answers, assumptions and plan edits of one run."""
+    """The clarifying questions and answers, assumptions, plan edits and approved plan of one run."""
     lines = [f"# Questions and answers: {state['request']['role']}, {state['request']['location']}", ""]
     questions = state.get("clarifying_questions") or []
     if not questions:
@@ -206,4 +206,12 @@ def write_questions_markdown(state: dict) -> str:
     lines += [f"- {assumption}" for assumption in state.get("assumptions", [])] or ["- none"]
     lines += ["", "## Plan edits", ""]
     lines += [f"- {change}" for change in state.get("plan_changes") or []] or ["- none"]
+    plan = state.get("approved_plan") or state["search_plan"]
+    lines += [
+        "", "## Plan as approved", "",
+        f"- Titles: {', '.join(plan['title_variants'])}",
+        f"- Location: {plan['location'] or 'whole country'} (country code: {plan['country_code']})",
+        f"- Date range: last {plan['max_days_old']} days",
+        f"- Target: {format_count(plan['target_postings'])} postings",
+    ]
     return "\n".join(lines) + "\n"

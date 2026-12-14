@@ -256,7 +256,7 @@ def recommend_job_title(state: dict) -> dict:
     """The title variant of the approved plan that most analysed postings use; the main title (the first)
     wins a tie. Titles added later by broadening were not approved, so they are not recommended."""
     postings = state["postings"]
-    variants = state.get("approved_titles") or state["search_plan"]["title_variants"]
+    variants = (state.get("approved_plan") or state["search_plan"])["title_variants"]
     main_title = variants[0]
     counts = {
         variant: sum(1 for p in postings if is_relevant(p["title"], [variant])) for variant in variants

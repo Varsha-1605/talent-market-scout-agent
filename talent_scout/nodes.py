@@ -214,7 +214,7 @@ async def review_plan(state: dict) -> dict:
     notes.append("Plan approved with edits." if accepted else "Plan approved without edits.")
     return {
         "search_plan": new_plan,
-        "approved_titles": new_plan["title_variants"],
+        "approved_plan": new_plan,
         "plan_edits": accepted,
         "plan_changes": describe_plan_changes(plan, new_plan),
         "paused_seconds": paused_seconds,
