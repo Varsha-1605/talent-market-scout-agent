@@ -506,18 +506,19 @@ Added while building: `parse_pay_quote()` skips numbers followed by "years" or "
   - failure mode: a tag can differ between related lines (the "open jobs" insight is Medium while the outlook is Low), because Adzuna's open-job count and the number of postings analysed are different evidence
   - skill concentration was dropped from the outlook (Adzuna's short extracts make skill shares too low to mean anything); a hiring-pace signal (share posted in the last 7 days) goes under what's next
 - LangSmith keys as optional in `.env.example`.
+- The README is short and product-first; the technical material it listed above is in `docs/architecture.md`.
 
 **Expected:**
-- [ ] The Bangalore sample shows no clarifying questions (`questions.md` says so) and an approved plan
-- [ ] The Texas sample shows the questions asked and the answers given
-- [ ] Every number in both briefs appears in that run's facts
+- [x] The Bangalore sample shows no clarifying questions (`questions.md` says so) and an approved plan
+- [x] The Texas sample shows the questions asked and the answers given
+- [x] Every number in both briefs appears in that run's facts
 - [ ] Following the README from a fresh clone gets the CLI running
-- [ ] `WRITEUP.md` fits on one page and covers architecture, human-in-the-loop, failure modes and what's next, plus the differences listed above
-- [ ] **Secrets check before you push:** `git ls-files` doesn't list `.env` or the assessment file, and a search of the tracked files finds no API keys or `DATABASE_URL` value
+- [x] `WRITEUP.md` fits on one page and covers architecture, human-in-the-loop, failure modes and what's next, plus the differences listed above
+- [x] **Secrets check before you push:** `git ls-files` doesn't list `.env` or the assessment file, and a search of the tracked files finds no API keys or `DATABASE_URL` value
 
 **Summary:**
 - **Wanted:** two real sample runs and docs that let a reviewer set up, run and understand the agent.
-- **Got:**
+- **Got:** both samples ran at full size without cache (23 s and 36 s of processing). README.md and WRITEUP.md are written. A clean copy installs, passes 184 tests and starts the CLI; a live run from a fresh clone still needs your keys.
 
 ---
 
