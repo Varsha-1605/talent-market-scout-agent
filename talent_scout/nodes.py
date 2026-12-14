@@ -267,6 +267,28 @@ def keep_most_recent(postings: list[dict], limit: int) -> list[dict]:
     return sorted(postings, key=lambda posting: posting.get("created") or "", reverse=True)[:limit]
 
 
+# search_jobs argument -> the plan field it must match. The model only chooses the title and the pages.
+ARGUMENTS_FIXED_BY_THE_PLAN = {"where": "location", "country": "country_code", "max_days_old": "max_days_old"}
+
+
+def keep_searches_to_the_plan(search_calls: list[dict], plan: dict) -> tuple[list[dict], list[str]]:
+    """Set each call's location, country and date range to the plan's, so no search goes beyond what the
+    user approved (or what broadening changed). Returns (calls, a note for each value that was changed)."""
+    kept, notes = [], []
+    for call in search_calls:
+        args = dict(call["args"])
+        for argument, field in ARGUMENTS_FIXED_BY_THE_PLAN.items():
+            asked = args.get(argument)
+            if asked is not None and str(asked).strip().casefold() != str(plan[field]).strip().casefold():
+                notes.append(
+                    f"The model asked for {argument} {asked!r} when searching '{args.get('what')}'; "
+                    f"the plan's {plan[field]!r} was used."
+                )
+            args[argument] = plan[field]
+        kept.append(call | {"args": args})
+    return kept, notes
+
+
 HISTOGRAM_CALLS = 1  # kept back from the searches, for compute_market_stats
 
 
@@ -289,6 +311,8 @@ async def fetch_postings(state: dict) -> dict:
     if not search_calls:
         search_calls = default_search_calls(plan)
         notes.append("The model made no search_jobs call, so the agent searched each planned title itself.")
+    search_calls, plan_notes = keep_searches_to_the_plan(search_calls, plan)
+    notes.extend(plan_notes)
 
     searches = [
         search_jobs.ainvoke({**args, "use_cache": use_cache, "max_calls": share})

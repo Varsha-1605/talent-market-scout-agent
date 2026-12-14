@@ -171,3 +171,19 @@ async def test_another_titles_count_is_not_shown_for_the_main_title(monkeypatch)
 async def test_the_main_titles_count_is_found_however_the_model_wrote_it(monkeypatch):
     update, _ = await fetch_with(monkeypatch, [search_call("data analyst")], {"data analyst": {"count": 70}})
     assert update["market_size"] == 70
+
+
+async def test_searches_stay_within_the_plan(monkeypatch):
+    call = search_call("Data Analyst", where="Mumbai", country="us", max_days_old=90)
+    update, search = await fetch_with(monkeypatch, [call], {})
+    assert {key: search.calls[0][key] for key in ("where", "country", "max_days_old")} == {
+        "where": "Pune",
+        "country": "in",
+        "max_days_old": 30,
+    }
+    assert sum("the plan's" in note for note in update["notes"]) == 3
+
+
+async def test_no_note_when_the_model_follows_the_plan(monkeypatch):
+    update, _ = await fetch_with(monkeypatch, [search_call("Data Analyst", where="pune", country="IN")], {})
+    assert not [note for note in update["notes"] if "the plan's" in note]
