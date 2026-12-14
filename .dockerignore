@@ -1,0 +1,30 @@
+# Secrets
+.env
+.env.*
+
+# Git and CI
+.git
+.github
+
+# Local environment, data and outputs
+.venv
+data/
+output/
+review_samples/
+
+# Not needed to run the app
+tests/
+docs/
+samples/
+
+# Caches
+**/.mypy_cache
+**/.ruff_cache
+**/.pytest_cache
+**/__pycache__
+
+# Assessment document
+Joveo_Talent_Agent_Assessment*
+
+# Local Claude Code instructions
+CLAUDE.md

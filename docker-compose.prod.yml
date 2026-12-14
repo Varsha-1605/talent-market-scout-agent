@@ -1,0 +1,12 @@
+services:
+  app:
+    image: ${APP_IMAGE:?set APP_IMAGE}
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      - "80:8000"
+    volumes:
+      - app-data:/app/data
+
+volumes:
+  app-data:
