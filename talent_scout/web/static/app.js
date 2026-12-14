@@ -265,7 +265,7 @@ function recommendationParts(recommendations) {
 
   parts.push(element("h3", {}, bandHeading), element("p", {}, band.display, " ", band.confidence ? badge(band.confidence) : ""));
   if (band.status === "indicative") {
-    parts.push(element("p", { class: "note" }, "Indicative only, not a recommendation: too few postings disclose pay."));
+    parts.push(element("p", { class: "note" }, "Indicative only, not a recommendation: too few salaries are disclosed."));
   }
   if (band.caveat) parts.push(element("p", { class: "note" }, band.caveat));
 
@@ -293,6 +293,7 @@ function runNoteParts(brief) {
     `Plan edits: ${method.plan_edits.join(" · ") || "none"}`,
     `Searched: ${method.titles_searched.join(", ")} in ${method.area_covered}, last ${method.days} days`,
     `Postings analysed: ${method.postings_analysed}`,
+    `Repeated salaries (same employer and title) counted once: ${method.pay_sources.duplicates_collapsed}`,
     `Processing time: ${method.processing_time_seconds} seconds (your answers and approval not counted)`,
   ];
   const log = element("details", {}, element("summary", {}, "Full run log"), bulletList(brief.run_notes));

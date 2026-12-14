@@ -454,6 +454,25 @@ Added while building: `parse_pay_quote()` skips numbers followed by "years" or "
 
 ---
 
+## More fixes: repeated ads, titles and the demand window
+
+**Task:**
+- Company names are compared without case, punctuation or legal suffixes, for de-duplication and the employers table.
+- Pay statistics count one salary per employer and title; the run notes say how many repeats were collapsed.
+- Any title variant in the approved plan can be recommended (the hand-written same-job list is removed).
+- Data limits say when the date range is not the 30 days the demand thresholds are set for.
+
+**Expected:**
+- [x] Unit tests pass
+- [x] Full-size run without cache (Engineer, Texas, 500 postings) takes under 2 minutes
+- [ ] Brief reviewed by the user
+
+**Summary:**
+- **Wanted:** one employer's repeated ad can't set the salary band, and a full run stays under 2 minutes.
+- **Got:** 181 tests pass. The full run processed 500 postings in 48 s with no cache; 6 repeated salaries were collapsed, leaving 93 for the band.
+
+---
+
 ## Step 12: Samples and docs
 
 **Task:**

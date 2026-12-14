@@ -7,27 +7,18 @@ from test_brief import brief_state, draft
 from test_fixes import FakeModel
 
 from talent_scout import brief_nodes, nodes
-from talent_scout.brief_facts import build_facts, recommend_job_title, same_job
+from talent_scout.brief_facts import build_facts, data_limits, recommend_job_title
 from talent_scout.brief_markdown import write_brief_markdown
+from talent_scout.market_stats import compute_salary_stats, top_employers
 from talent_scout.plan_edits import describe_plan_changes
+from talent_scout.postings import dedupe_postings, employer_key
 
 PLAN = {"title_variants": ["Software Engineer", "Software Developer", "Systems Engineer"], "location": "Texas",
         "country_code": "us", "max_days_old": 30, "target_postings": 500}
 
 
-@pytest.mark.parametrize("title, other, same", [
-    ("Software Developer", "Software Engineer", True),
-    ("Back-end Developer", "Backend Engineer", True),
-    ("Systems Engineer", "Software Engineer", False),
-    ("Application Developer", "Software Engineer", False),
-    ("Data Engineer", "Data Analyst", False),
-])
-def test_same_job(title, other, same):
-    assert same_job(title, other) == same
-
-
 @pytest.mark.parametrize("titles, recommended, has_note", [
-    (["Software Engineer"] * 20 + ["Systems Engineer"] * 60, "Software Engineer", True),
+    (["Software Engineer"] * 20 + ["Systems Engineer"] * 60, "Systems Engineer", False),  # approved, so it counts
     (["Software Engineer"] * 20 + ["Software Developer"] * 30, "Software Developer", False),
     (["Software Engineer"] * 20 + ["Software Developer"] * 20, "Software Engineer", True),  # a tie
 ])
@@ -36,6 +27,47 @@ def test_recommended_title_and_its_note(titles, recommended, has_note):
     title = recommend_job_title(state)
     assert title["title"] == recommended
     assert bool(title["note"]) == has_note
+
+
+def test_a_title_added_by_broadening_is_not_recommended():
+    state = {"postings": [{"title": "Programmer Analyst"}] * 40 + [{"title": "Software Engineer"}] * 20,
+             "search_plan": PLAN | {"title_variants": ["Software Engineer", "Programmer Analyst"]},
+             "approved_titles": ["Software Engineer"]}
+    assert recommend_job_title(state)["title"] == "Software Engineer"
+
+
+@pytest.mark.parametrize("name", ["Acme", "ACME Inc.", "Acme, Ltd", "acme LLC", "Acme Corporation", "Acme Pvt. Ltd.",
+                                  "Acme Private Limited", "Acme L.L.C."])
+def test_company_names_are_normalised(name):
+    assert employer_key(name) == "acme"
+
+
+def test_company_name_variants_dedupe_and_count_as_one_employer():
+    posting = {"title": "Software Engineer", "location": "Austin"}
+    postings = [posting | {"id": "1", "company": "ATTAINX"}, posting | {"id": "2", "company": "Attainx Inc."}]
+    assert len(dedupe_postings(postings)) == 1
+    assert top_employers(postings) == [{"company": "ATTAINX", "postings": 2}]
+
+
+def test_pay_counts_one_salary_per_employer_and_title():
+    def salary(annual, job_key):
+        return {"status": "annual", "annual": annual, "low": annual, "high": annual, "job_key": job_key}
+
+    repeated = [salary(170_000, ("attainx", "software engineer"))] * 10
+    others = [salary(100_000, ("acme", "software engineer")), salary(120_000, ("attainx", "data engineer")),
+              salary(140_000, None), salary(140_000, None)]  # no employer name: never collapsed
+    stats = compute_salary_stats(repeated + others + [{"status": "missing", "annual": None}])
+    assert (stats["disclosed"], stats["disclosed_postings"], stats["duplicates_collapsed"]) == (5, 14, 9)
+    assert stats["median"] == 140_000
+    assert stats["disclosure_share"] == pytest.approx(14 / 15)
+
+
+@pytest.mark.parametrize("days, noted", [(30, False), (15, True), (60, True)])
+def test_data_limits_say_when_the_window_is_not_30_days(days, noted):
+    state = brief_state(disclosed=20)
+    state["search_plan"]["max_days_old"] = days
+    note = f"Demand level is set for a 30-day window; this run used {days} days."
+    assert (note in data_limits(state)) == noted
 
 
 async def test_unknown_signal_caps_the_outlook_at_medium():

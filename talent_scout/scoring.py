@@ -14,6 +14,7 @@ WIDE_PAY_SPREAD = 0.50  # also an outlook signal
 MIN_SKILL_SHARE_FOR_HIGH = 0.20
 
 # Outlook signals.
+DEMAND_WINDOW_DAYS = 30  # the demand thresholds are set for open jobs posted in this many days
 HIGH_DEMAND_MARKET_SIZE = 1000
 LOW_DEMAND_MARKET_SIZE = 150
 NARROW_PAY_SPREAD = 0.25
@@ -74,8 +75,8 @@ def choose_salary_band(pay: dict | None) -> dict:
             "disclosed": disclosed,
             "source": "fetched_postings",
             "confidence": "Low",
-            "note": f"No salary band: only {count_of(disclosed, 'posting')} {verb(disclosed, 'discloses', 'disclose')} "
-                    f"pay (a band needs at least {MIN_PAY_POSTINGS_FOR_BAND}).",
+            "note": f"No salary band: only {count_of(disclosed, 'disclosed salary', 'disclosed salaries')} "
+                    f"(a band needs at least {MIN_PAY_POSTINGS_FOR_BAND}).",
         }
     band = {
         "available": True,
@@ -89,8 +90,8 @@ def choose_salary_band(pay: dict | None) -> dict:
     if disclosed < MIN_PAY_POSTINGS_FOR_SPREAD:
         band["confidence"] = "Low"
         band["note"] = (
-            f"Salary band tagged Low: only {count_of(disclosed, 'posting')} {verb(disclosed, 'discloses', 'disclose')} "
-            f"pay (fewer than {MIN_PAY_POSTINGS_FOR_SPREAD})."
+            f"Salary band tagged Low: only {count_of(disclosed, 'disclosed salary', 'disclosed salaries')} "
+            f"(fewer than {MIN_PAY_POSTINGS_FOR_SPREAD})."
         )
     else:
         band["confidence"] = cap_pay_confidence(confidence_for(disclosed), pay["pay_spread"])

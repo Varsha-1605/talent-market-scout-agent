@@ -43,6 +43,18 @@ def normalise_text(text: str) -> str:
     return " ".join(re.findall(r"[a-z0-9]+", text.lower()))
 
 
+COMPANY_SUFFIXES = {"inc", "incorporated", "corp", "corporation", "co", "company", "llc", "ltd", "limited", "plc",
+                    "lp", "llp", "pvt", "private"}
+
+
+def employer_key(name: str) -> str:
+    """Compare employer names without case, punctuation or legal suffixes: "ACME Pvt. Ltd." = "Acme"."""
+    words = re.findall(r"[a-z0-9&]+", name.casefold().replace(".", ""))  # "L.L.C." reads as "llc"
+    while len(words) > 1 and words[-1] in COMPANY_SUFFIXES:
+        words.pop()
+    return " ".join(words)
+
+
 def dedupe_postings(postings: list[dict]) -> list[dict]:
     """Remove duplicates: first by Adzuna id, then by the same title + company + location.
 
@@ -52,7 +64,7 @@ def dedupe_postings(postings: list[dict]) -> list[dict]:
     seen_jobs = set()
     unique = []
     for posting in postings:
-        job_key = (normalise_text(posting["title"]), normalise_text(posting["company"]), normalise_text(posting["location"]))
+        job_key = (normalise_text(posting["title"]), employer_key(posting["company"]), normalise_text(posting["location"]))
         if posting["id"] in seen_ids or job_key in seen_jobs:
             continue
         seen_ids.add(posting["id"])

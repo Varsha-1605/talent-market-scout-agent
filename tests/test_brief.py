@@ -64,7 +64,7 @@ def test_spread_is_unknown_with_few_disclosed_salaries():
 
 def pay(disclosed: int, spread: float = 0.3) -> dict:
     advertised = [{"low": 80_000, "high": 110_000}] * disclosed if disclosed < 3 else []
-    return {"disclosed": disclosed, "p25": 80_000, "median": 100_000, "p75": 110_000, "pay_spread": spread,
+    return {"disclosed": disclosed, "disclosed_postings": disclosed, "duplicates_collapsed": 0, "p25": 80_000, "median": 100_000, "p75": 110_000, "pay_spread": spread,
             "advertised_ranges": advertised}
 
 
@@ -73,7 +73,7 @@ def test_salary_band_rules():
     assert normal["available"] and normal["confidence"] == "Medium" and normal["note"] is None
     assert normal["source"] == "fetched_postings" and normal["low"] == 80_000
     thin = choose_salary_band(pay(8))
-    assert thin["confidence"] == "Low" and "only 8 postings" in thin["note"]
+    assert thin["confidence"] == "Low" and "only 8 disclosed salaries" in thin["note"]
     none = choose_salary_band(pay(0))
     assert not none["available"] and none["note"] == "Not enough disclosed pay for a salary band."
     assert choose_salary_band(pay(60, spread=0.6))["confidence"] == "Medium"  # capped by the wide spread
@@ -180,10 +180,10 @@ def test_thin_work_mode_is_a_data_limit_not_a_fact():
     assert not [fact for fact in build_facts(state) if "name a concrete skill" in fact["statement"]]
 
 
-def test_job_title_is_never_a_different_job():
-    title = recommend_job_title(brief_state(disclosed=20))  # the main title is BI Analyst; 60 say Data Analyst
-    assert (title["title"], title["postings"], title["out_of"]) == ("BI Analyst", 30, 100)
-    assert title["confidence"] == "Medium"
+def test_job_title_is_the_variant_most_postings_use():
+    title = recommend_job_title(brief_state(disclosed=20))
+    assert (title["title"], title["postings"], title["out_of"]) == ("Data Analyst", 60, 100)
+    assert title["confidence"] == "High"
 
 
 def test_salary_band_status_and_seniority_caveat():
@@ -248,7 +248,9 @@ def test_lead_skills_need_15_postings_naming_skills():
 
 
 def test_job_title_notes_the_search_plan():
-    assert "more pages were fetched for the main title, BI Analyst" in recommend_job_title(brief_state(disclosed=20))["note"]
+    state = brief_state(disclosed=20)
+    state["search_plan"]["title_variants"] = ["Data Analyst", "BI Analyst"]  # the main title is also the most used
+    assert "more pages were fetched for the main title, Data Analyst" in recommend_job_title(state)["note"]
 
 
 def test_no_employers_fact_for_the_model():

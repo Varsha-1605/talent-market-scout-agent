@@ -22,7 +22,7 @@ from talent_scout.models import (
     SkillGroups,
 )
 from talent_scout.plan_edits import apply_plan_edits, describe_plan_changes
-from talent_scout.postings import dedupe_postings, is_relevant
+from talent_scout.postings import dedupe_postings, employer_key, is_relevant, normalise_text
 from talent_scout.salary import (
     LOCAL_CURRENCY,
     PERIOD_CUTOFFS,
@@ -214,6 +214,7 @@ async def review_plan(state: dict) -> dict:
     notes.append("Plan approved with edits." if accepted else "Plan approved without edits.")
     return {
         "search_plan": new_plan,
+        "approved_titles": new_plan["title_variants"],
         "plan_edits": accepted,
         "plan_changes": describe_plan_changes(plan, new_plan),
         "paused_seconds": paused_seconds,
@@ -527,13 +528,19 @@ async def merge_batch_results(state: dict) -> dict:
         + (f"; {retried} left out by the model were sent again, {missing} still missing." if retried else ".")
     )
     notes.append(
-        f"Pay: {pay['disclosed']} of {count_of(pay['postings'], 'posting')} "
-        f"{'discloses' if 1 in (pay['disclosed'], pay['postings']) else 'disclose'} usable pay "
+        f"Pay: {pay['disclosed_postings']} of {count_of(pay['postings'], 'posting')} "
+        f"{'discloses' if 1 in (pay['disclosed_postings'], pay['postings']) else 'disclose'} usable pay "
         f"({pay['disclosed_from_text']} of them from pay written in the posting text); "
         f"{pay['hourly_converted']} hourly and {pay['monthly_converted']} monthly figures converted to annual; "
         f"left out: {pay['excluded_predicted']} Adzuna estimates, {pay['excluded_missing']} with no salary, "
         f"{pay['excluded_implausible']} implausible."
     )
+    if pay["duplicates_collapsed"]:
+        notes.append(
+            f"Pay: {count_of(pay['duplicates_collapsed'], 'repeated salary', 'repeated salaries')} from the same employer "
+            f"and title {verb(pay['duplicates_collapsed'], 'was', 'were')} collapsed, leaving "
+            f"{count_of(pay['disclosed'], 'salary', 'salaries')} for the band and spread."
+        )
     if text_pay_accepted or text_pay_rejected:
         notes.append(
             f"Pay written in posting text: {text_pay_accepted} quote(s) accepted (found word for word in the posting), "
@@ -614,6 +621,9 @@ async def compute_pay_with_posting_text(state: dict, analyses: dict) -> tuple[di
         salary["source"] = "posting text"
         accepted += 1
         salaries.append(salary)
+    for posting, salary in zip(state["postings"], salaries):  # one salary was added per posting, in order
+        employer = employer_key(posting.get("company", ""))
+        salary["job_key"] = (employer, normalise_text(posting.get("title", ""))) if employer else None
     return compute_salary_stats(salaries), accepted, rejected
 
 

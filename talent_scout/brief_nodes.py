@@ -342,9 +342,10 @@ def method(state: dict, processing_time: float) -> dict:
         "broadening_attempts": state.get("broaden_attempts", 0),
         "postings_analysed": state.get("postings_analysed", len(state["postings"])),
         "pay_sources": {
-            "adzuna_salary_fields": pay["disclosed"] - pay["disclosed_from_text"],
+            "adzuna_salary_fields": pay["disclosed_postings"] - pay["disclosed_from_text"],
             "ad_text": pay["disclosed_from_text"],
             "adzuna_estimates_left_out": pay["excluded_predicted"],
+            "duplicates_collapsed": pay["duplicates_collapsed"],
         },
         "cache_used": bool(state["request"].get("use_cache", True)),
         "processing_time_seconds": round(processing_time),

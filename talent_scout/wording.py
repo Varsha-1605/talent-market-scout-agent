@@ -17,5 +17,6 @@ def singular_basis(basis: str) -> str:
         basis.replace("postings that disclose", "posting that discloses")
         .replace("postings that state", "posting that states")
         .replace("postings", "posting")
+        .replace("salaries", "salary")
         .replace("jobs", "job")
     )

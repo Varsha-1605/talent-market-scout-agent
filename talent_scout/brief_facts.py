@@ -12,6 +12,7 @@ import re
 
 from talent_scout.postings import is_relevant
 from talent_scout.scoring import (
+    DEMAND_WINDOW_DAYS,
     HIGH_DEMAND_MARKET_SIZE,
     LOW_DEMAND_MARKET_SIZE,
     MEDIUM_CONFIDENCE_MIN_POSTINGS,
@@ -141,16 +142,17 @@ def build_facts(state: dict) -> list[dict]:
             money = {key: format_money(band[key], currency) for key in ("low", "median", "high")}
             statement = (
                 f"Disclosed annual pay: median {money['median']}; the middle 50% earn {money['low']} to "
-                f"{money['high']} ({count_of(band['disclosed'], 'posting')} disclose pay)."
+                f"{money['high']} ({count_of(band['disclosed'], 'salary', 'salaries')}, one per employer and title)."
             )
             if band["disclosed"] >= MIN_PAY_POSTINGS_FOR_SPREAD:
                 statement += f" The pay spread is {format_percent(pay['pay_spread'])} of the median."
-        add_fact(facts, "pay", statement, band["disclosed"], "postings that disclose pay", band["confidence"], FETCHED)
+        add_fact(facts, "pay", statement, band["disclosed"], "salaries (one per employer and title)", band["confidence"], FETCHED)
 
     add_fact(
         facts, "pay_disclosure",
-        f"{format_count(pay['disclosed'])} of {count_of(pay['postings'], 'competing posting')} "
-        f"({format_percent(pay['disclosure_share'])}) {'shows' if 1 in (pay['disclosed'], pay['postings']) else 'show'} pay.",
+        f"{format_count(pay['disclosed_postings'])} of {count_of(pay['postings'], 'competing posting')} "
+        f"({format_percent(pay['disclosure_share'])}) "
+        f"{'shows' if 1 in (pay['disclosed_postings'], pay['postings']) else 'show'} pay.",
         count, "postings", confidence_for(count), FETCHED,
     )
 
@@ -250,34 +252,19 @@ def seniority_sentence(state: dict) -> dict | None:
     return {"text": text, "postings": total, "confidence": confidence_for(total), "requested": bool(requested)}
 
 
-# Words that employers swap freely in one job title: "Software Developer" is a Software Engineer.
-SAME_WORK_WORDS = {"developer": "engineer", "programmer": "engineer"}
-
-
-def same_job(title: str, other: str) -> bool:
-    """True only if the two titles are clearly the same job: equal once the swappable words are
-    treated as one and spaces and hyphens are ignored. "Systems Engineer" is not a "Software Engineer"."""
-    def key(text: str) -> str:
-        return "".join(SAME_WORK_WORDS.get(word, word) for word in re.findall(r"[a-z0-9+#]+", text.lower()))
-
-    return key(title) == key(other)
-
-
 def recommend_job_title(state: dict) -> dict:
-    """The requested role's main title (the plan's first), unless another name for the same job
-    is used by more of the analysed postings."""
+    """The title variant of the approved plan that most analysed postings use; the main title (the first)
+    wins a tie. Titles added later by broadening were not approved, so they are not recommended."""
     postings = state["postings"]
-    variants = state["search_plan"]["title_variants"]
+    variants = state.get("approved_titles") or state["search_plan"]["title_variants"]
     main_title = variants[0]
     counts = {
-        variant: sum(1 for p in postings if is_relevant(p["title"], [variant]))
-        for variant in variants if same_job(variant, main_title)
-    }  # the main title comes first, so it wins a tie
+        variant: sum(1 for p in postings if is_relevant(p["title"], [variant])) for variant in variants
+    }
     title, used = max(counts.items(), key=lambda item: item[1])
     if used < MIN_POSTINGS_FOR_RECOMMENDATION:
         return {"available": False, "title": None, "postings": used, "out_of": len(postings), "confidence": None,
-                "note": f"Neither {main_title} nor another name for it is used by "
-                        f"{MIN_POSTINGS_FOR_RECOMMENDATION} or more postings."}
+                "note": f"No title in the approved plan is used by {MIN_POSTINGS_FOR_RECOMMENDATION} or more postings."}
     return {"available": True, "title": title, "postings": used, "out_of": len(postings),
             "confidence": confidence_for(used),
             "note": f"This count partly reflects the search plan: more pages were fetched for the main title, {main_title}."
@@ -318,7 +305,7 @@ def recommend_salary_band(state: dict) -> dict:
         display = (
             f"{format_money(band['low'], currency)} – {format_money(band['high'], currency)} a year "
             f"(middle 50%; median {format_money(band['median'], currency)}), from "
-            f"{count_of(band['disclosed'], 'posting')} that {verb(band['disclosed'], 'discloses', 'disclose')} pay."
+            f"{count_of(band['disclosed'], 'disclosed salary', 'disclosed salaries')} (one per employer and title)."
         )
     return {"status": status, "display": display, "low": band["low"], "median": band["median"], "high": band["high"], "currency": currency,
             "advertised_ranges": band["advertised_ranges"],
@@ -366,6 +353,9 @@ def data_limits(state: dict) -> list[str]:
             f"{count_of(pay['excluded_predicted'], 'posting')} {verb(pay['excluded_predicted'], 'shows', 'show')} "
             f"only Adzuna's salary estimate; {verb(pay['excluded_predicted'], 'it is', 'these are')} left out of all pay figures."
         )
+    days = state["search_plan"]["max_days_old"]
+    if days != DEMAND_WINDOW_DAYS:
+        limits.append(f"Demand level is set for a {DEMAND_WINDOW_DAYS}-day window; this run used {count_of(days, 'day')}.")
     limits.append("Adzuna counts job postings (demand), not available candidates (supply).")
     return limits
 
@@ -379,7 +369,7 @@ def outlook_signals(state: dict) -> tuple[dict, list[dict]]:
     spread = spread_level(pay["pay_spread"], pay["disclosed"])
     if spread == "unknown":
         disclosed = pay["disclosed"]
-        spread_value = f"unknown: only {count_of(disclosed, 'posting')} {verb(disclosed, 'discloses', 'disclose')} pay"
+        spread_value = f"unknown: only {count_of(disclosed, 'disclosed salary', 'disclosed salaries')}"
     else:
         spread_value = f"{format_percent(pay['pay_spread'])} of the median, from {format_count(pay['disclosed'])} disclosed salaries"
     signals = [

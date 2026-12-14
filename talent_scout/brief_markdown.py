@@ -49,12 +49,13 @@ def recommendations_markdown(recommendations: dict) -> list[str]:
         lines.append(
             f"**{format_money(band['low'], currency)} – {format_money(band['high'], currency)}** a year "
             f"(middle 50%; median {format_money(band['median'], currency)}), from "
-            f"{count_of(band['disclosed'], 'posting')} that {verb(band['disclosed'], 'discloses', 'disclose')} pay. "
+            f"{count_of(band['disclosed'], 'disclosed salary', 'disclosed salaries')} (one per employer and title). "
             f"*Confidence: {band['confidence']}*"
         )
         if band["status"] == "indicative":
-            lines += ["", f"> Indicative only, not a recommendation: only {count_of(band['disclosed'], 'posting')} "
-                          f"{verb(band['disclosed'], 'discloses', 'disclose')} pay, and a recommended band needs {MIN_PAY_POSTINGS_FOR_SPREAD}."]
+            lines += ["", f"> Indicative only, not a recommendation: only "
+                          f"{count_of(band['disclosed'], 'disclosed salary', 'disclosed salaries')}, and a recommended "
+                          f"band needs {MIN_PAY_POSTINGS_FOR_SPREAD}."]
         if band["caveat"]:
             lines += ["", f"> {band['caveat']}"]
 
@@ -135,7 +136,7 @@ def write_brief_markdown(brief: dict) -> str:
             f"{format_percent(recency['share_last_7_days'])} posted in the last 7 days"
         )
     pay = fetched["pay"]
-    lines.append(f"- Show pay: {format_count(pay['disclosed'])} of {format_count(pay['postings'])} ({format_percent(pay['disclosure_share'])})")
+    lines.append(f"- Show pay: {format_count(pay['disclosed_postings'])} of {format_count(pay['postings'])} ({format_percent(pay['disclosure_share'])})")
     for label, shares in (("Work mode", fetched.get("work_mode")), ("Seniority", fetched.get("seniority"))):
         if shares:
             parts = ", ".join(f"{value} {format_count(entry['postings'])}" for value, entry in shares.items())
@@ -182,7 +183,8 @@ def method_markdown(method: dict, currency_source: str, currency: str) -> list[s
     lines.append(
         f"- **Pay sources:** {format_count(sources['adzuna_salary_fields'])} from the ads' salary fields, "
         f"{format_count(sources['ad_text'])} written in the ad text (each quote checked word for word); "
-        f"{format_count(sources['adzuna_estimates_left_out'])} Adzuna estimates left out. "
+        f"{format_count(sources['adzuna_estimates_left_out'])} Adzuna estimates left out; "
+        f"{format_count(sources['duplicates_collapsed'])} repeated salaries (same employer and title) counted once. "
         f"Pay is shown in {currency} ({currency_source})."
     )
     cache = "cache on: Adzuna responses up to 24 hours old may be reused" if method["cache_used"] else "fresh Adzuna data, no cache"

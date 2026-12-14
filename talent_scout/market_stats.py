@@ -5,26 +5,40 @@ import statistics
 from collections import Counter
 from datetime import datetime, timezone
 
+from talent_scout.postings import employer_key
 from talent_scout.scoring import MIN_PAY_POSTINGS_FOR_BAND
 
 USED_STATUSES = ("annual", "hourly_converted", "monthly_converted")
 
 
+def one_per_job(salaries: list[dict]) -> list[dict]:
+    """One salary for each employer and title (its "job_key"), so an ad posted many times counts once.
+    Where the repeats differ, the middle one is kept. A salary without a job_key is always kept."""
+    groups = {}
+    for number, salary in enumerate(salaries):
+        groups.setdefault(salary.get("job_key") or number, []).append(salary)
+    return [sorted(group, key=lambda s: s["annual"])[(len(group) - 1) // 2] for group in groups.values()]
+
+
 def compute_salary_stats(salaries: list[dict]) -> dict:
     """Pay statistics from normalised salaries (one per posting, see salary.normalise_salary).
 
-    Median and middle 50% (25th-75th percentile) use only disclosed, usable pay.
+    Median and middle 50% (25th-75th percentile) use only disclosed, usable pay, once per employer and title:
+    "disclosed" counts those salaries, "disclosed_postings" the postings that show pay.
     """
     statuses = Counter(salary["status"] for salary in salaries)
-    used = [salary for salary in salaries if salary["status"] in USED_STATUSES]
+    with_pay = [salary for salary in salaries if salary["status"] in USED_STATUSES]
+    used = one_per_job(with_pay)
     amounts = sorted(salary["annual"] for salary in used)
     stats = {
         "postings": len(salaries),
         "disclosed": len(amounts),
+        "disclosed_postings": len(with_pay),
+        "duplicates_collapsed": len(with_pay) - len(used),
         "disclosed_from_text": sum(
             1 for salary in salaries if salary["status"] in USED_STATUSES and salary.get("source") == "posting text"
         ),
-        "disclosure_share": len(amounts) / len(salaries) if salaries else 0.0,
+        "disclosure_share": len(with_pay) / len(salaries) if salaries else 0.0,
         "median": None,
         "p25": None,
         "p75": None,
@@ -72,17 +86,6 @@ def compute_recency(postings: list[dict], now: datetime | None = None) -> dict:
         "share_last_30_days": last_30 / total if total else 0.0,
         "median_age_days": statistics.median(ages) if ages else None,
     }
-
-
-COMPANY_SUFFIXES = {"inc", "incorporated", "corp", "corporation", "co", "company", "llc", "ltd", "limited", "plc", "lp", "llp"}
-
-
-def employer_key(name: str) -> str:
-    """Compare employer names without case, punctuation or legal suffixes: "Oracle Corporation" = "Oracle"."""
-    words = re.findall(r"[a-z0-9&]+", name.casefold())
-    while len(words) > 1 and words[-1] in COMPANY_SUFFIXES:
-        words.pop()
-    return " ".join(words)
 
 
 def top_employers(postings: list[dict], limit: int = 10) -> list[dict]:
