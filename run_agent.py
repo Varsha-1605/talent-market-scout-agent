@@ -8,7 +8,7 @@ from typing import get_args
 
 from langgraph.types import Command
 
-from talent_scout.brief_markdown import write_brief_markdown, write_questions_markdown
+from talent_scout.brief.markdown import write_brief_markdown, write_questions_markdown
 from talent_scout.graph import build_graph
 from talent_scout.models import Currency, HiringRequest, WorkMode
 from talent_scout.planning.plan_edits import apply_plan_edits

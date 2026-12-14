@@ -7,7 +7,7 @@ from talent_scout.analysis.analyse_postings import (
     merge_batch_results,
     send_batches,
 )
-from talent_scout.brief_nodes import decide_outlook, write_brief
+from talent_scout.brief.write_brief import decide_outlook, write_brief
 from talent_scout.fetching.fetch_postings import broaden_search, fetch_postings, route_after_fetch
 from talent_scout.planning.plan_request import (
     ask_clarifying_questions,

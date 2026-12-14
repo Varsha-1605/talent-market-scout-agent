@@ -1,7 +1,7 @@
 import pytest
 from conftest import brief_state, pay_stats
 
-from talent_scout import brief_nodes
+from talent_scout.brief import write_brief
 from talent_scout.brief_rules import (
     cap_pay_confidence,
     cap_skill_confidence,
@@ -62,11 +62,11 @@ async def test_outlook_confidence_thresholds(count, confidence):
     state = brief_state(disclosed=20)  # both signals known, so only the posting count matters
     state["market_stats"]["fetched_postings"]["pay"]["pay_spread"] = 0.3
     state["postings_analysed"] = count
-    assert (await brief_nodes.decide_outlook(state))["outlook"]["confidence"] == confidence
+    assert (await write_brief.decide_outlook(state))["outlook"]["confidence"] == confidence
 
 
 async def test_unknown_signal_caps_the_outlook_at_medium():
     state = brief_state(disclosed=4)
-    outlook = (await brief_nodes.decide_outlook(state))["outlook"]
+    outlook = (await write_brief.decide_outlook(state))["outlook"]
     assert outlook["confidence"] == "Medium"  # 100 postings analysed would be High
     assert outlook["confidence_note"] == "Missing signal: pay spread, so confidence is at most Medium."

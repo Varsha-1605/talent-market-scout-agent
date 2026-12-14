@@ -4,12 +4,12 @@ import pytest
 from conftest import TEXAS_PLAN, FakeBriefModel, brief_state, draft
 from pydantic import ValidationError
 
-from talent_scout import brief_nodes
-from talent_scout.brief_facts import (
+from talent_scout.brief import write_brief
+from talent_scout.brief.facts import (
     allowed_numbers,
 )
-from talent_scout.brief_markdown import write_brief_markdown, write_questions_markdown
-from talent_scout.brief_nodes import assemble_summary, data_area_note, draft_problems
+from talent_scout.brief.markdown import write_brief_markdown, write_questions_markdown
+from talent_scout.brief.write_brief import assemble_summary, data_area_note, draft_problems
 from talent_scout.models import count_sentences
 from talent_scout.planning import plan_request
 
@@ -73,7 +73,7 @@ def test_data_area_note_only_when_the_search_was_widened():
     ],
 )
 async def test_brief_says_when_there_were_too_few_postings(monkeypatch, count, attempts, note):
-    monkeypatch.setattr(brief_nodes, "get_structured_model", lambda schema: FakeBriefModel())
+    monkeypatch.setattr(write_brief, "get_structured_model", lambda schema: FakeBriefModel())
     state = brief_state(disclosed=0)
     state |= {
         "postings": state["postings"][:count],
@@ -87,18 +87,18 @@ async def test_brief_says_when_there_were_too_few_postings(monkeypatch, count, a
     }
     state["market_stats"]["exchange_rate"] = {"source": "same currency"}
     state["market_stats"]["fetched_postings"]["recency"] |= {"share_last_7_days": 0.0, "share_last_30_days": 0.0}
-    brief = (await brief_nodes.write_brief(state))["brief"]
+    brief = (await write_brief.write_brief(state))["brief"]
     assert brief["few_postings_note"] == note
     assert (f"> **Note:** {note}" in write_brief_markdown(brief)) == bool(note)
 
 
 async def test_low_confidence_outlook_says_so(monkeypatch):
-    monkeypatch.setattr(brief_nodes, "get_structured_model", lambda schema: FakeBriefModel())
+    monkeypatch.setattr(write_brief, "get_structured_model", lambda schema: FakeBriefModel())
     state = brief_state(disclosed=0)
     state |= {"postings": state["postings"][:8], "postings_analysed": 8}
     state["market_stats"]["adzuna_market"]["market_size"] = 20
     state["market_stats"]["fetched_postings"]["pay"]["pay_spread"] = None
-    state |= await brief_nodes.decide_outlook(state)
+    state |= await write_brief.decide_outlook(state)
     assert (state["outlook"]["label"], state["outlook"]["confidence"]) == ("Favourable", "Low")
     state |= {
         "request": {"location": "Bangalore"},
@@ -109,14 +109,14 @@ async def test_low_confidence_outlook_says_so(monkeypatch):
     }
     state["market_stats"]["exchange_rate"] = {"source": "same currency"}
     state["market_stats"]["fetched_postings"]["recency"] |= {"share_last_7_days": 0.0, "share_last_30_days": 0.0}
-    brief = (await brief_nodes.write_brief(state))["brief"]
+    brief = (await write_brief.write_brief(state))["brief"]
     reason = "Favourable (Low confidence): only 8 postings and 20 open jobs, so this is directional only."
     assert brief["outlook"]["reason"] == reason
     assert "*Confidence: Low · 8 postings analysed*" in write_brief_markdown(brief)
 
 
 async def test_python_writes_the_reason_when_a_signal_is_unknown(monkeypatch):
-    monkeypatch.setattr(brief_nodes, "get_structured_model", lambda schema: FakeBriefModel())
+    monkeypatch.setattr(write_brief, "get_structured_model", lambda schema: FakeBriefModel())
     state = brief_state(disclosed=4)
     state["market_stats"]["exchange_rate"] = {"source": "same currency"}
     state["market_stats"]["fetched_postings"]["recency"] = {"median_age_days": None, "note": "Not reported: test."}
@@ -128,8 +128,8 @@ async def test_python_writes_the_reason_when_a_signal_is_unknown(monkeypatch):
         "currency_source": "country default",
         "run_started_at": time.time(),
     }
-    state |= await brief_nodes.decide_outlook(state)
-    outlook = (await brief_nodes.write_brief(state))["brief"]["outlook"]
+    state |= await write_brief.decide_outlook(state)
+    outlook = (await write_brief.write_brief(state))["brief"]["outlook"]
     assert outlook["reason"] == (
         "Competitive: 198 open jobs is medium demand, and the pay spread is unknown with only 4 disclosed salaries."
     )
@@ -137,7 +137,7 @@ async def test_python_writes_the_reason_when_a_signal_is_unknown(monkeypatch):
 
 def test_a_draft_claiming_to_be_comprehensive_is_rejected():
     claim = draft("A comprehensive look at 40 jobs. Pay is shown by few.")
-    assert "claims 'comprehensive'" in brief_nodes.draft_problems(claim, {40.0}, [])["summary"]
+    assert "claims 'comprehensive'" in write_brief.draft_problems(claim, {40.0}, [])["summary"]
 
 
 async def test_processing_time_leaves_out_the_pauses(monkeypatch):
@@ -146,7 +146,7 @@ async def test_processing_time_leaves_out_the_pauses(monkeypatch):
         50, abs=1
     )
 
-    monkeypatch.setattr(brief_nodes, "get_structured_model", lambda schema: FakeBriefModel())
+    monkeypatch.setattr(write_brief, "get_structured_model", lambda schema: FakeBriefModel())
     state["market_stats"]["exchange_rate"] = {"source": "same currency"}
     state["market_stats"]["fetched_postings"]["recency"] = {"median_age_days": None, "note": "Not reported: test."}
     state["market_stats"]["adzuna_market"]["salary_histogram"] = {
@@ -163,8 +163,8 @@ async def test_processing_time_leaves_out_the_pauses(monkeypatch):
         "plan_edits": ["max_days_old: 30 -> 15"],
         "plan_changes": ["Date range: 30 → 15 days", "Target: 500 → 50"],
     }
-    state |= await brief_nodes.decide_outlook(state)
-    brief = (await brief_nodes.write_brief(state))["brief"]
+    state |= await write_brief.decide_outlook(state)
+    brief = (await write_brief.write_brief(state))["brief"]
     assert brief["processing_time_seconds"] == pytest.approx(30, abs=2)
     assert brief["run_time_seconds"] == pytest.approx(100, abs=2)
     assert not [note for note in brief["run_notes"] if "Total run time" in note]

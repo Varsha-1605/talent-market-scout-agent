@@ -6,7 +6,7 @@ from typing import Any
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 
 from talent_scout import brief_rules, prompts
-from talent_scout.brief_facts import (
+from talent_scout.brief.facts import (
     HISTOGRAM_NOTE,
     MIN_POSTINGS_FOR_RECOMMENDATION,
     allowed_numbers,

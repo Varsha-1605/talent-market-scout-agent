@@ -6,7 +6,7 @@ from conftest import TEXAS_PLAN, brief_state
 from talent_scout.analysis import analyse_postings
 from talent_scout.analysis.market_stats import compute_salary_stats, top_employers
 from talent_scout.analysis.salary import normalise_salary
-from talent_scout.brief_facts import (
+from talent_scout.brief.facts import (
     allowed_numbers,
     build_facts,
     check_numbers_in_text,
@@ -21,7 +21,7 @@ from talent_scout.brief_facts import (
     recommend_salary_band,
     seniority_sentence,
 )
-from talent_scout.brief_markdown import recommendations_markdown
+from talent_scout.brief.markdown import recommendations_markdown
 from talent_scout.wording import count_of, singular_basis
 
 

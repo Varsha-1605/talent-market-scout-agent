@@ -9,7 +9,7 @@ from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
-from talent_scout.brief_markdown import write_brief_markdown
+from talent_scout.brief.markdown import write_brief_markdown
 from talent_scout.graph import build_graph
 from talent_scout.models import Currency, HiringRequest, PlanReview, WorkMode
 from talent_scout.planning.plan_edits import apply_plan_edits
