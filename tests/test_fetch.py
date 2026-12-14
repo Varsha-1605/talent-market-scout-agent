@@ -2,9 +2,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from talent_scout import nodes
+from talent_scout.fetching import fetch_postings
+from talent_scout.fetching.fetch_postings import keep_most_recent, route_after_fetch, share_out_budget
 from talent_scout.models import SearchPlan
-from talent_scout.nodes import keep_most_recent, route_after_fetch, share_out_budget
 from talent_scout.settings import MAX_ADZUNA_CALLS_PER_RUN
 
 
@@ -51,12 +51,12 @@ def test_some_postings_with_errors_still_go_on():
 @pytest.mark.parametrize("target, count, route", [(10, 10, "enough"), (10, 9, "broaden"), (500, 29, "broaden")])
 def test_enough_postings_follows_a_small_target(target, count, route):
     state = {"postings": [{}] * count, "search_plan": {"target_postings": target}}
-    assert nodes.route_after_fetch(state) == route
+    assert fetch_postings.route_after_fetch(state) == route
 
 
 def test_no_broadening_when_only_the_histogram_call_is_left():
-    state = {"postings": [{}] * 5, "adzuna_calls_used": nodes.MAX_ADZUNA_CALLS_PER_RUN - 1}
-    assert nodes.route_after_fetch(state) == "continue_with_few"
+    state = {"postings": [{}] * 5, "adzuna_calls_used": fetch_postings.MAX_ADZUNA_CALLS_PER_RUN - 1}
+    assert fetch_postings.route_after_fetch(state) == "continue_with_few"
 
 
 def test_share_out_budget_gives_pages_until_budget_runs_out():
@@ -122,10 +122,10 @@ def found(title: str, number: int) -> dict:
 
 async def fetch_with(monkeypatch, tool_calls: list[dict], reports: dict, state: dict | None = None):
     search = FakeSearch(reports)
-    monkeypatch.setattr(nodes, "get_chat_model", lambda: FixedModel(SimpleNamespace(tool_calls=tool_calls)))
-    monkeypatch.setattr(nodes, "search_jobs", search)
+    monkeypatch.setattr(fetch_postings, "get_chat_model", lambda: FixedModel(SimpleNamespace(tool_calls=tool_calls)))
+    monkeypatch.setattr(fetch_postings, "search_jobs", search)
     start = {"search_plan": PLAN, "request": {"use_cache": False}, "location": "Pune"}
-    return await nodes.fetch_postings(start | (state or {})), search
+    return await fetch_postings.fetch_postings(start | (state or {})), search
 
 
 async def test_fetch_keeps_relevant_postings_and_counts_the_calls(monkeypatch):
@@ -145,8 +145,8 @@ async def test_fetch_searches_each_title_itself_when_the_model_makes_no_call(mon
 async def test_broadening_keeps_country_target_and_first_location(monkeypatch):
     revised = SearchPlan(**(PLAN | {"country_code": "us", "target_postings": 10, "location": "Mumbai"}))
     revised.max_days_old = 90
-    monkeypatch.setattr(nodes, "get_structured_model", lambda schema: FixedModel(revised))
-    update = await nodes.broaden_search({"search_plan": PLAN, "postings": []})
+    monkeypatch.setattr(fetch_postings, "get_structured_model", lambda schema: FixedModel(revised))
+    update = await fetch_postings.broaden_search({"search_plan": PLAN, "postings": []})
     assert update["search_plan"] == PLAN | {"max_days_old": 90}
     assert update["broaden_attempts"] == 1
 

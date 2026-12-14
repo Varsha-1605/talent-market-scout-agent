@@ -5,8 +5,8 @@ from typing import Annotated, TypedDict
 import httpx
 from langchain_core.tools import InjectedToolArg, tool
 
-from talent_scout.adzuna_client import AdzunaError, adzuna_get
-from talent_scout.postings import clean_posting
+from talent_scout.fetching.adzuna_client import AdzunaError, adzuna_get
+from talent_scout.fetching.postings import clean_posting
 
 RESULTS_PER_PAGE = 50
 MAX_PAGES_PER_SEARCH = 10

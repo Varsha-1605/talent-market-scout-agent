@@ -24,9 +24,9 @@ from talent_scout.brief_facts import (
     seniority_sentence,
 )
 from talent_scout.brief_rules import cap_at_medium, confidence_for, lowest_confidence
+from talent_scout.fetching.fetch_postings import postings_needed
 from talent_scout.llm import get_structured_model
 from talent_scout.models import BriefDraft, MarketBrief
-from talent_scout.nodes import postings_needed
 from talent_scout.wording import count_of, singular_basis
 
 OUTLOOK_RULE = (

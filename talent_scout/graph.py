@@ -2,16 +2,8 @@ from langgraph.checkpoint.memory import MemorySaver
 from langgraph.graph import END, START, StateGraph
 
 from talent_scout.brief_nodes import decide_outlook, write_brief
-from talent_scout.nodes import (
-    analyse_batch,
-    broaden_search,
-    compute_market_stats,
-    fetch_postings,
-    finish_with_error,
-    merge_batch_results,
-    route_after_fetch,
-    send_batches,
-)
+from talent_scout.fetching.fetch_postings import broaden_search, fetch_postings, route_after_fetch
+from talent_scout.nodes import analyse_batch, compute_market_stats, finish_with_error, merge_batch_results, send_batches
 from talent_scout.planning.plan_request import (
     ask_clarifying_questions,
     check_request,

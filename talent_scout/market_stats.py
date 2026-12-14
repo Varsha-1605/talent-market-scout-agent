@@ -4,7 +4,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from talent_scout.brief_rules import MIN_PAY_POSTINGS_FOR_BAND
-from talent_scout.postings import employer_key
+from talent_scout.fetching.postings import employer_key
 
 USED_STATUSES = ("annual", "hourly_converted", "monthly_converted")
 

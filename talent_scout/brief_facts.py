@@ -14,7 +14,7 @@ from talent_scout.brief_rules import (
     demand_level,
     spread_level,
 )
-from talent_scout.postings import is_relevant
+from talent_scout.fetching.postings import is_relevant
 from talent_scout.skills import seniority_level
 from talent_scout.wording import count_of, pick_verb
 
