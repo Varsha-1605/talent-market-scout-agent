@@ -2,8 +2,8 @@ import pytest
 from langgraph.store.memory import InMemoryStore
 
 from talent_scout.analysis import analyse_postings
+from talent_scout.database import get_preferences, save_preferences
 from talent_scout.planning import plan_request
-from talent_scout.storage import get_preferences, save_preferences
 
 
 async def test_save_merge_and_remove_preferences():

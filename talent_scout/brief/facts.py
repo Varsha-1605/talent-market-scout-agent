@@ -16,7 +16,7 @@ from talent_scout.brief_rules import (
     spread_level,
 )
 from talent_scout.fetching.postings import is_relevant
-from talent_scout.wording import count_of, pick_verb
+from talent_scout.text_formatting import count_of, pick_verb
 
 CURRENCY_SIGNS = {"USD": "$", "GBP": "£", "EUR": "€"}
 MAX_SKILL_FACTS = 8

@@ -37,7 +37,7 @@ from talent_scout.settings import (
     MAX_ADZUNA_CALLS_PER_RUN,
     USE_CACHE,
 )
-from talent_scout.wording import count_of, pick_verb
+from talent_scout.text_formatting import count_of, pick_verb
 
 MIN_DAYS_FOR_RECENCY = 15  # a window of 14 days or less says nothing about how recent hiring is
 

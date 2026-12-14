@@ -1,4 +1,4 @@
-from talent_scout.wording import count_of
+from talent_scout.text_formatting import count_of
 
 # The thresholds are judgement calls, not calibrated against hiring outcomes.
 # Confidence tags: how many postings stand behind an insight.

@@ -9,10 +9,10 @@ from typing import get_args
 from langgraph.types import Command
 
 from talent_scout.brief.markdown import write_brief_markdown, write_questions_markdown
+from talent_scout.database import get_preferences, open_storage, run_with_database_event_loop, save_preferences
 from talent_scout.graph import build_graph
 from talent_scout.models import Currency, HiringRequest, WorkMode
 from talent_scout.planning.plan_edits import apply_plan_edits
-from talent_scout.storage import get_preferences, open_storage, run_with_database_event_loop, save_preferences
 
 
 def parse_args() -> argparse.Namespace:
@@ -149,7 +149,7 @@ async def run(args: argparse.Namespace, graph, store) -> None:
         try:
             next_input = answer_pause(snapshot.interrupts[0].value)
         except (EOFError, KeyboardInterrupt):
-            print(f"\nPaused. Resume later with: uv run run_agent.py --thread-id {thread_id}")
+            print(f"\nPaused. Resume later with: uv run talent-scout --thread-id {thread_id}")
             return
 
     if snapshot.next:  # steps left but no pause: the program stopped in the middle of one
@@ -185,8 +185,13 @@ async def run(args: argparse.Namespace, graph, store) -> None:
     print(f"Brief written to {folder}: brief.json, brief.md, questions.md")
 
 
-if __name__ == "__main__":
+def run_from_terminal() -> None:
+    """Start the command line."""
     # Notes use "→" and "₹"; piped or redirected output on Windows would otherwise fail to encode them.
     if isinstance(sys.stdout, io.TextIOWrapper):
         sys.stdout.reconfigure(encoding="utf-8")
     run_with_database_event_loop(main())
+
+
+if __name__ == "__main__":
+    run_from_terminal()

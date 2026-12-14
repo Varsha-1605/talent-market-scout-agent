@@ -2,7 +2,7 @@ import argparse
 
 import uvicorn
 
-from talent_scout.storage import run_with_database_event_loop
+from talent_scout.database import run_with_database_event_loop
 from talent_scout.web.app import create_app
 
 

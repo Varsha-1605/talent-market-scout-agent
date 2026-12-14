@@ -22,7 +22,7 @@ from talent_scout.brief.facts import (
     seniority_sentence,
 )
 from talent_scout.brief.markdown import recommendations_markdown
-from talent_scout.wording import count_of, singular_basis
+from talent_scout.text_formatting import count_of, singular_basis
 
 
 def test_formatting():

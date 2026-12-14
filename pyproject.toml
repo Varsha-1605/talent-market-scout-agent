@@ -17,6 +17,7 @@ dependencies = [
 ]
 
 [project.scripts]
+talent-scout = "talent_scout.run_agent_cli:run_from_terminal"
 talent-scout-web = "talent_scout.web.server:main"
 
 [build-system]
@@ -54,4 +55,4 @@ ignore = ["RUF001", "RUF002", "RUF003", "B905"]
 
 [tool.mypy]
 python_version = "3.13"
-files = ["talent_scout", "tests", "run_agent.py"]
+files = ["talent_scout", "tests"]

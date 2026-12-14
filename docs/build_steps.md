@@ -66,8 +66,8 @@ Adzuna shows demand (job postings), not talent supply, so the outlook is based o
   - `prompts.py`
   - `state.py` has the `assumptions` and `notes` reducers (`operator.add`) from this step, because vague answers write to `assumptions`
 - **`llm.py`:** `get_structured_model(schema, use_fast_model=False)` returns only `model.with_structured_output(schema, method="json_schema", strict=True).with_retry(stop_after_attempt=3).with_fallbacks([other model built the same way])`. We don't record which model answered; LangSmith shows that.
-- **`tools.py`:** `@tool search_jobs` makes one basic async Adzuna page call.
-- **`nodes.py`:**
+- **`fetching/tools.py`:** `@tool search_jobs` makes one basic async Adzuna page call.
+- **`planning/plan_request.py` and `fetching/fetch_postings.py`:**
   - `load_preferences` (empty for now)
   - `check_request`
   - `ask_clarifying_questions`: `interrupt()`; vague answers ("any", "not sure") become a sensible default and are recorded in `assumptions`
@@ -79,17 +79,17 @@ Adzuna shows demand (job postings), not talent supply, so the outlook is based o
   - `route_after_check`: clear → `plan_search`, unclear → `ask_clarifying_questions` (even if the guessed country is unsupported), clear but unsupported country → `finish_with_error`
   - `route_after_clarify`: supported → `plan_search`, unsupported → `finish_with_error`
   - The error message lists the supported countries.
-- **`run_agent.py`:** an async CLI. It takes `"role, location"` or `--role/--location`, prints the questions, reads the answers and resumes with `Command(resume=...)`.
+- **`talent_scout/run_agent_cli.py`:** an async CLI. It takes `"role, location"` or `--role/--location`, prints the questions, reads the answers and resumes with `Command(resume=...)`.
 
 **Expected:**
 - [x] `uv sync` works, and `uv run pytest` passes this step's unit tests
-- [x] `uv run run_agent.py "Data Analyst, Bangalore"` skips the clarifying pause, prints the plan, and fetches at least 1 real posting
-- [x] `uv run run_agent.py "Engineer, Texas"` pauses with 1–3 questions, and resumes on the same `thread_id` with the answers in state
+- [x] `uv run talent-scout "Data Analyst, Bangalore"` skips the clarifying pause, prints the plan, and fetches at least 1 real posting
+- [x] `uv run talent-scout "Engineer, Texas"` pauses with 1–3 questions, and resumes on the same `thread_id` with the answers in state
 - [x] The model's tool call arguments (what, where, country) are printed and come from the model, not hard-coded
 - [x] Unit test: `route_after_check` returns the right node for a clear request, an unclear one and an unsupported country
 - [x] Unit test: `RequestCheck` rejects 0 questions and more than 3 questions
 - [x] **Vague answer test:** "Engineer, Texas" answered with "any" or "not sure" resumes with a sensible default (for example software engineer, whole state). The default is recorded in `assumptions`, and the run continues to the plan.
-- [x] **Unsupported country test:** `uv run run_agent.py "Nurse, Dhaka"` ends with a clear message listing the supported countries, with no crash and no Adzuna call
+- [x] **Unsupported country test:** `uv run talent-scout "Nurse, Dhaka"` ends with a clear message listing the supported countries, with no crash and no Adzuna call
 - [x] Unit test: `is_supported_country()` accepts "in", "us" and "gb" and rejects "bd"
 - [x] `.env` is never read by me and isn't tracked by git
 
@@ -103,7 +103,7 @@ Adzuna shows demand (job postings), not talent supply, so the outlook is based o
 
 **Task:**
 - `review_plan` node: `interrupt({"kind": "plan", "plan": ...})`.
-- The resume payload is a `PlanReview` (`approved`, `edits`). `apply_plan_edits()` in `plan_edits.py` checks each edit on its own against `SearchPlan` (and the country against Adzuna's list). Edits that don't pass are rejected and noted; accepted ones are recorded in `plan_edits`.
+- The resume payload is a `PlanReview` (`approved`, `edits`). `apply_plan_edits()` in `planning/plan_edits.py` checks each edit on its own against `SearchPlan` (and the country against Adzuna's list). Edits that don't pass are rejected and noted; accepted ones are recorded in `plan_edits`.
 - `approved=False` cancels the run: `route_after_review` sends it to `finish_with_error`, otherwise to `fetch_postings`.
 - CLI: shows the plan; Enter approves; `key=value` edits, one per line (for example `days=60`, `titles=Data Analyst;BI Analyst`); `cancel` stops the run.
 
@@ -122,17 +122,17 @@ Adzuna shows demand (job postings), not talent supply, so the outlook is based o
 ## Step 3: A sturdy Adzuna client, the search tool and the histogram fetch
 
 **Task:**
-- **`adzuna_client.py`:**
+- **`fetching/adzuna_client.py`:**
   - async httpx with a 15-second timeout
   - `asyncio.Semaphore(5)` caps how many calls run at the same time; there's no per-minute limiter
   - up to 3 retries with exponential backoff on 429, 5xx and timeouts (this is how rate limits are handled), then a clear `AdzunaError`
   - a per-run call budget (`MAX_ADZUNA_CALLS_PER_RUN`)
   - a disk cache in `data/adzuna_cache/`, keyed by a hash of the request parameters, with 24-hour expiry and controlled by `USE_CACHE`
-- **`tools.py`:**
+- **`fetching/tools.py`:**
   - `search_jobs` is the only `@tool` bound to the model. The model chooses the title, location, days and pages; the tool fetches its pages in parallel (`results_per_page=50`).
   - `use_cache` and the call budget (`max_calls`) are passed with `InjectedToolArg`, so the model can't change them.
   - `fetch_salary_histogram()` is a plain Python fetch, not a tool: once per run, for the main title and the final search area (called by `compute_market_stats`), through the same client, cache and budget. It's fixed market-wide context, never the recommended band. (In live runs the model never chose to call it as a tool, so we fetch it ourselves.)
-- **`postings.py`:** `clean_posting()`, `dedupe_postings()` (by id, then by title + company + location) and `is_relevant()`.
+- **`fetching/postings.py`:** `clean_posting()`, `dedupe_postings()` (by id, then by title + company + location) and `is_relevant()`.
 - **`fetch_postings`:**
   - Keeps back 1 call for the histogram, binds `search_jobs`, shares the remaining calls out between the model's searches (`share_out_budget()`), and runs them in parallel.
   - Records `market_size` (Adzuna's `count`), `adzuna_calls_used`, `cache_hits` and `adzuna_retries`.
@@ -186,13 +186,13 @@ Retries don't count against the run budget; they're counted separately.
 ## Step 5: Pay, exchange rates and market stats in Python
 
 **Task:**
-- **`exchange_rates.py`:** `get_rate(from, to)` uses the Frankfurter API (24-hour disk cache), falls back to the `FIXED_RATES` table, and returns the rate, source and date.
-- **`salary.py`:** `normalise_salary()`
+- **`analysis/exchange_rates.py`:** `get_rate(from, to)` uses the Frankfurter API (24-hour disk cache), falls back to the `FIXED_RATES` table, and returns the rate, source and date.
+- **`analysis/salary.py`:** `normalise_salary()`
   - takes the midpoint of min and max
   - converts hourly (× 2080) and monthly (× 12) pay to annual, using cut-offs per currency
   - leaves out estimated salaries and values that make no sense, with a reason
   - converts to INR or USD
-- **`market_stats.py`:**
+- **`analysis/market_stats.py`:**
   - `compute_salary_stats()`: median, 25th and 75th percentiles, pay-disclosure share, and counts converted or left out
   - `compute_recency()`: share posted in the last 7 and 30 days, and the median age
   - `top_employers()`
@@ -227,7 +227,7 @@ Retries don't count against the run budget; they're counted separately.
   - `count_skills()` then counts each skill once per posting. The run notes list every merge and every rejected one.
 - **Pay written in the posting text:** the same batch call also returns `stated_pay` for each posting, only when pay is explicitly written. It has min, max, period (year/month/hour/unknown), currency, and `pay_quote`, the exact text it came from (e.g. "CTC 6-10 LPA"); otherwise null.
   - Python accepts it only if `pay_quote` appears word for word in that posting's title or description (case and extra spaces ignored), and only for postings without real (non-predicted) Adzuna pay.
-  - Python then parses the quote itself with `parse_pay_quote()` in `salary.py`, handling LPA, lakh, crore, k and ranges, and normalises it with `normalise_salary()`. The numbers come from the quoted text, not from the model.
+  - Python then parses the quote itself with `parse_pay_quote()` in `analysis/salary.py`, handling LPA, lakh, crore, k and ranges, and normalises it with `normalise_salary()`. The numbers come from the quoted text, not from the model.
   - Pay stats count it as disclosed pay with source "posting text". The run notes show how many postings got pay this way and how many quotes were rejected.
 - `batch_results` reducer (`operator.add`) and the `merge_batch_results` node. In Python, it works out:
   - `skill_counts`
@@ -299,7 +299,7 @@ Added while building: `parse_pay_quote()` skips numbers followed by "years" or "
   - 3–14: tagged Low, and the run notes say so. 1–2: each posting's own advertised range instead of a band.
   - None: no band; the brief says "not enough disclosed pay".
 - **Adzuna's histogram** is shown in its own labelled "Market-wide context (Adzuna)" section, never as the recommendation.
-- **`brief_markdown.py`:** `write_brief_markdown()`.
+- **`brief/markdown.py`:** `write_brief_markdown()`.
 - CLI writes `output/<thread_id>/brief.json`, `brief.md` and `questions.md`.
 
 **Expected:**
@@ -331,7 +331,7 @@ Added while building: `parse_pay_quote()` skips numbers followed by "years" or "
 ## Step 9: Postgres checkpointer and store, with a memory fallback
 
 **Task:**
-- **`storage.py`:** `open_storage()`
+- **`database.py`:** `open_storage()`
   - creates a psycopg `AsyncConnectionPool` from `DATABASE_URL` (autocommit, `prepare_threshold=None` for Neon)
   - `AsyncPostgresSaver` and `AsyncPostgresStore`, with `.setup()` on both
   - without `DATABASE_URL`: `MemorySaver` and `InMemoryStore`, and a clear warning
@@ -342,7 +342,7 @@ Added while building: `parse_pay_quote()` skips numbers followed by "years" or "
 **Expected:**
 - [x] With `DATABASE_URL`: the tables are created, and the startup message says "Postgres mode"
 - [x] Without it: a warning is printed, and a full run still works in memory mode (small Bangalore run, target 50)
-- [x] **Restart test:** start "Engineer, Texas", stop the CLI at the clarifying pause, then run `uv run run_agent.py --thread-id <id>`. It resumes at the same pause.
+- [x] **Restart test:** start "Engineer, Texas", stop the CLI at the clarifying pause, then run `uv run talent-scout --thread-id <id>`. It resumes at the same pause.
 - [x] **Preference test:** `--save-currency USD`, then a new "Data Analyst, Bangalore" run. The brief is in USD, with the currency source "saved preference".
 - [x] Unit tests (in-memory store): save, merge and remove preferences, per user; a saved seniority fills a missing one but never overrides the request; currency order is request, then saved preference, then country default
 
@@ -393,7 +393,7 @@ Added while building: `parse_pay_quote()` skips numbers followed by "years" or "
 - **Background runs:** each run is an asyncio task using `astream(stream_mode="updates")`, which records the current step and the steps done.
 - **Status:** worked out from the task and from `aget_state()`, so pauses are found after a restart.
 - **Rate limits:** per IP per day and in total per day, counted in the Store. Only starting a run counts.
-- **`run_server.py`.**
+- **`talent_scout/web/server.py`.**
 
 **Expected:**
 - [x] API tests (memory mode, with a fake graph): start, then status, then answers, then plan, then done; the downloads return JSON and Markdown
@@ -525,7 +525,7 @@ Added while building: `parse_pay_quote()` skips numbers followed by "years" or "
 ## Step 13: Deploy on AWS EC2
 
 **Task:**
-- `Dockerfile` (python:3.13-slim plus uv; `uv sync --frozen`; runs `run_server.py` on port 8000) and `.dockerignore` (`.env`, `data/`, `output/`).
+- `Dockerfile` (python:3.13-slim plus uv; `uv sync --frozen`; runs `talent-scout-web` on port 8000) and `.dockerignore` (`.env`, `data/`, `output/`).
 - README section: launch an EC2 instance, install Docker, `docker run` with secrets from environment variables (`--env-file` stored on the server only), open the port, and update the app.
 - **Deploy:** I guide you step by step while you run the app on your EC2 instance.
 

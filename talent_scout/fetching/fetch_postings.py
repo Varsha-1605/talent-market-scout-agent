@@ -24,7 +24,7 @@ from talent_scout.settings import (
     MAX_ADZUNA_CALLS_PER_RUN,
     USE_CACHE,
 )
-from talent_scout.wording import count_of, pick_verb
+from talent_scout.text_formatting import count_of, pick_verb
 
 
 def default_search_calls(plan: dict) -> list[dict]:

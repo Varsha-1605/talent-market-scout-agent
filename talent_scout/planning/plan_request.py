@@ -6,6 +6,7 @@ from langgraph.store.base import BaseStore
 from langgraph.types import interrupt
 
 from talent_scout import prompts
+from talent_scout.database import get_preferences
 from talent_scout.llm import get_structured_model
 from talent_scout.models import (
     ClarifiedRequest,
@@ -18,7 +19,6 @@ from talent_scout.settings import (
     ADZUNA_COUNTRIES,
     is_supported_country,
 )
-from talent_scout.storage import get_preferences
 
 
 def describe_request(request: dict) -> str:
