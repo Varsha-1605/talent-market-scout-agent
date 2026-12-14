@@ -1,9 +1,14 @@
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.graph import END, START, StateGraph
 
+from talent_scout.analysis.analyse_postings import (
+    analyse_batch,
+    compute_market_stats,
+    merge_batch_results,
+    send_batches,
+)
 from talent_scout.brief_nodes import decide_outlook, write_brief
 from talent_scout.fetching.fetch_postings import broaden_search, fetch_postings, route_after_fetch
-from talent_scout.nodes import analyse_batch, compute_market_stats, finish_with_error, merge_batch_results, send_batches
 from talent_scout.planning.plan_request import (
     ask_clarifying_questions,
     check_request,
@@ -14,7 +19,45 @@ from talent_scout.planning.plan_request import (
     route_after_clarify,
     route_after_review,
 )
+from talent_scout.settings import (
+    is_supported_country,
+    supported_countries_text,
+)
 from talent_scout.state import AgentState
+
+
+async def finish_with_error(state: dict) -> dict:
+    """End the run with a clear message.
+
+    Args:
+        state: the graph state.
+
+    Returns:
+        The state fields that change.
+    """
+    if state.get("error"):
+        return {}
+    if not is_supported_country(state.get("country_code")):
+        code = state.get("country_code") or "unknown"
+        return {
+            "error": (
+                f"The location '{state.get('location')}' is in a country Adzuna does not cover ({code}). "
+                f"Supported countries: {supported_countries_text()}."
+            )
+        }
+    if state.get("fetch_errors"):
+        return {
+            "error": "Could not get postings from Adzuna, so no brief was written. "
+            "Adzuna said: " + " | ".join(state["fetch_errors"])
+        }
+    plan = state.get("search_plan", {})
+    return {
+        "error": (
+            f"No relevant postings found for {', '.join(plan.get('title_variants', []))} "
+            f"in {plan.get('location') or 'the whole country'} after {state.get('broaden_attempts', 0)} "
+            "broader searches, so no brief was written."
+        )
+    }
 
 
 def build_graph(checkpointer=None, store=None):

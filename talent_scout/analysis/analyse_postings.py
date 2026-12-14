@@ -4,19 +4,9 @@ from langchain_core.messages import HumanMessage, SystemMessage
 from langgraph.types import Send
 
 from talent_scout import prompts
-from talent_scout.exchange_rates import get_rate
-from talent_scout.fetching.postings import employer_key, has_advertised_pay, normalise_text
-from talent_scout.fetching.tools import (
-    HistogramReport,
-    fetch_salary_histogram,
-)
-from talent_scout.llm import get_structured_model
-from talent_scout.market_stats import compute_recency, compute_salary_stats, convert_histogram, top_employers
-from talent_scout.models import (
-    BatchAnalysis,
-    SkillGroups,
-)
-from talent_scout.salary import (
+from talent_scout.analysis.exchange_rates import get_rate
+from talent_scout.analysis.market_stats import compute_recency, compute_salary_stats, convert_histogram, top_employers
+from talent_scout.analysis.salary import (
     LOCAL_CURRENCY,
     PERIOD_CUTOFFS,
     default_currency,
@@ -24,20 +14,28 @@ from talent_scout.salary import (
     parse_pay_quote,
     quote_appears_in_posting,
 )
-from talent_scout.settings import (
-    ANALYSIS_USES_FAST_MODEL,
-    MAX_ADZUNA_CALLS_PER_RUN,
-    USE_CACHE,
-    is_supported_country,
-    supported_countries_text,
-)
-from talent_scout.skills import (
+from talent_scout.analysis.skills import (
     check_skill_groups,
     count_shares,
     count_skills,
     names_by_key,
     requested_matches,
     seniority_level,
+)
+from talent_scout.fetching.postings import employer_key, has_advertised_pay, normalise_text
+from talent_scout.fetching.tools import (
+    HistogramReport,
+    fetch_salary_histogram,
+)
+from talent_scout.llm import get_structured_model
+from talent_scout.models import (
+    BatchAnalysis,
+    SkillGroups,
+)
+from talent_scout.settings import (
+    ANALYSIS_USES_FAST_MODEL,
+    MAX_ADZUNA_CALLS_PER_RUN,
+    USE_CACHE,
 )
 from talent_scout.wording import count_of, pick_verb
 
@@ -339,37 +337,3 @@ async def compute_pay_with_posting_text(state: dict, analyses: dict) -> tuple[di
         salary["employer"] = employer_key(posting.get("company", ""))
         salary["title"] = normalise_text(posting.get("title", ""))
     return compute_salary_stats(salaries), accepted, rejected
-
-
-async def finish_with_error(state: dict) -> dict:
-    """End the run with a clear message.
-
-    Args:
-        state: the graph state.
-
-    Returns:
-        The state fields that change.
-    """
-    if state.get("error"):
-        return {}
-    if not is_supported_country(state.get("country_code")):
-        code = state.get("country_code") or "unknown"
-        return {
-            "error": (
-                f"The location '{state.get('location')}' is in a country Adzuna does not cover ({code}). "
-                f"Supported countries: {supported_countries_text()}."
-            )
-        }
-    if state.get("fetch_errors"):
-        return {
-            "error": "Could not get postings from Adzuna, so no brief was written. "
-            "Adzuna said: " + " | ".join(state["fetch_errors"])
-        }
-    plan = state.get("search_plan", {})
-    return {
-        "error": (
-            f"No relevant postings found for {', '.join(plan.get('title_variants', []))} "
-            f"in {plan.get('location') or 'the whole country'} after {state.get('broaden_attempts', 0)} "
-            "broader searches, so no brief was written."
-        )
-    }

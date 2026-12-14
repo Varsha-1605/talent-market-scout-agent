@@ -2,10 +2,9 @@ import json
 
 import pytest
 
-from talent_scout import nodes
-from talent_scout.models import BatchAnalysis, PostingAnalysis
-from talent_scout.nodes import compute_pay_with_posting_text, send_batches
-from talent_scout.skills import (
+from talent_scout.analysis import analyse_postings
+from talent_scout.analysis.analyse_postings import compute_pay_with_posting_text, send_batches
+from talent_scout.analysis.skills import (
     check_skill_groups,
     count_shares,
     count_skills,
@@ -15,6 +14,7 @@ from talent_scout.skills import (
     seniority_level,
     skill_key,
 )
+from talent_scout.models import BatchAnalysis, PostingAnalysis
 
 
 def make_postings(count: int) -> list[dict]:
@@ -212,13 +212,13 @@ class OneAnswerModel:
 async def test_failed_batch_is_skipped_and_noted(monkeypatch):
     postings = make_postings(2)
     batches = [send.arg for send in send_batches({"postings": postings})]
-    monkeypatch.setattr(nodes, "get_structured_model", lambda *args, **kwargs: FailingModel())
-    failed = await nodes.analyse_batch(batches[0])
+    monkeypatch.setattr(analyse_postings, "get_structured_model", lambda *args, **kwargs: FailingModel())
+    failed = await analyse_postings.analyse_batch(batches[0])
     assert failed["batch_results"][0]["error"] == "model unavailable"
 
     second_batch = {"batch_number": 2, "postings": [{"id": "0", "title": "Data Analyst", "description": "SQL"}]}
-    monkeypatch.setattr(nodes, "get_structured_model", lambda *args, **kwargs: OneAnswerModel())
-    worked = await nodes.analyse_batch(second_batch)
+    monkeypatch.setattr(analyse_postings, "get_structured_model", lambda *args, **kwargs: OneAnswerModel())
+    worked = await analyse_postings.analyse_batch(second_batch)
 
     state = {
         "postings": postings,
@@ -231,7 +231,7 @@ async def test_failed_batch_is_skipped_and_noted(monkeypatch):
             "fetched_postings": {},
         },
     }
-    merged = await nodes.merge_batch_results(state)
+    merged = await analyse_postings.merge_batch_results(state)
     assert any("Batch 1 could not be analysed" in note for note in merged["notes"])
     assert merged["skill_counts"] == [{"skill": "SQL", "postings": 1, "share": 1.0}]
 
@@ -260,8 +260,8 @@ class ForgetfulModel:
 async def test_missing_postings_are_retried_once(monkeypatch):
     batch = send_batches({"postings": make_postings(2)})[0].arg
     model = ForgetfulModel()
-    monkeypatch.setattr(nodes, "get_structured_model", lambda *args, **kwargs: model)
-    result = (await nodes.analyse_batch(batch))["batch_results"][0]
+    monkeypatch.setattr(analyse_postings, "get_structured_model", lambda *args, **kwargs: model)
+    result = (await analyse_postings.analyse_batch(batch))["batch_results"][0]
     assert model.calls == 2  # the first call missed posting "1"; the retry sent only that one
     assert (result["retried"], result["missing"], len(result["analyses"])) == (1, 0, 2)
 
@@ -269,8 +269,8 @@ async def test_missing_postings_are_retried_once(monkeypatch):
 async def test_postings_still_missing_are_counted(monkeypatch):
     batch = send_batches({"postings": make_postings(3)})[0].arg
     model = ForgetfulModel(never_answers=True)
-    monkeypatch.setattr(nodes, "get_structured_model", lambda *args, **kwargs: model)
-    result = (await nodes.analyse_batch(batch))["batch_results"][0]
+    monkeypatch.setattr(analyse_postings, "get_structured_model", lambda *args, **kwargs: model)
+    result = (await analyse_postings.analyse_batch(batch))["batch_results"][0]
     assert model.calls == 2  # retried once, not more
     assert (result["retried"], result["missing"]) == (3, 3)
 

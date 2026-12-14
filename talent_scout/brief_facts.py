@@ -1,5 +1,6 @@
 import re
 
+from talent_scout.analysis.skills import seniority_level
 from talent_scout.brief_rules import (
     DEMAND_WINDOW_DAYS,
     HIGH_DEMAND_MARKET_SIZE,
@@ -15,7 +16,6 @@ from talent_scout.brief_rules import (
     spread_level,
 )
 from talent_scout.fetching.postings import is_relevant
-from talent_scout.skills import seniority_level
 from talent_scout.wording import count_of, pick_verb
 
 CURRENCY_SIGNS = {"USD": "$", "GBP": "£", "EUR": "€"}

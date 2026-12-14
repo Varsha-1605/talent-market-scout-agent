@@ -1,7 +1,7 @@
 import pytest
 from langgraph.store.memory import InMemoryStore
 
-from talent_scout import nodes
+from talent_scout.analysis import analyse_postings
 from talent_scout.planning import plan_request
 from talent_scout.storage import get_preferences, save_preferences
 
@@ -53,13 +53,13 @@ async def test_currency_order(monkeypatch, request_currency, saved, expected):
     async def fake_histogram(what, where, country, use_cache):
         return {"histogram": None, "calls": 0, "cache_hits": 0, "retries": 0, "errors": []}
 
-    monkeypatch.setattr(nodes, "get_rate", fake_rate)
-    monkeypatch.setattr(nodes, "fetch_salary_histogram", fake_histogram)
+    monkeypatch.setattr(analyse_postings, "get_rate", fake_rate)
+    monkeypatch.setattr(analyse_postings, "fetch_salary_histogram", fake_histogram)
     state = {
         "request": {"currency": request_currency},
         "preferences": saved,
         "search_plan": {"country_code": "in", "location": "Bangalore", "title_variants": ["Data Analyst"]},
         "postings": [],
     }
-    update = await nodes.compute_market_stats(state)
+    update = await analyse_postings.compute_market_stats(state)
     assert (update["currency"], update["currency_source"]) == expected

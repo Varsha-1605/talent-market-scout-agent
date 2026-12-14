@@ -1,7 +1,7 @@
+from talent_scout.analysis.market_stats import MAX_EMPLOYERS_LISTED
+from talent_scout.analysis.skills import MAX_SKILLS_LISTED
 from talent_scout.brief_facts import advertised_pay_sentence, format_count, format_money, format_percent
 from talent_scout.brief_rules import MIN_PAY_POSTINGS_FOR_SPREAD
-from talent_scout.market_stats import MAX_EMPLOYERS_LISTED
-from talent_scout.skills import MAX_SKILLS_LISTED
 from talent_scout.wording import count_of, singular_basis
 
 SOURCE_LABELS = {"fetched_postings": "postings we analysed", "adzuna_market": "Adzuna market-wide data"}

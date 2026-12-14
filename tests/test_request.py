@@ -1,8 +1,8 @@
 import pytest
 from pydantic import ValidationError
 
+from talent_scout.graph import finish_with_error
 from talent_scout.models import RequestCheck
-from talent_scout.nodes import finish_with_error
 from talent_scout.planning import plan_request
 from talent_scout.planning.plan_request import add_follow_up_questions, route_after_check, route_after_clarify
 from talent_scout.settings import is_supported_country

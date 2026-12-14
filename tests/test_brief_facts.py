@@ -3,7 +3,9 @@ import re
 import pytest
 from conftest import TEXAS_PLAN, brief_state
 
-from talent_scout import nodes
+from talent_scout.analysis import analyse_postings
+from talent_scout.analysis.market_stats import compute_salary_stats, top_employers
+from talent_scout.analysis.salary import normalise_salary
 from talent_scout.brief_facts import (
     allowed_numbers,
     build_facts,
@@ -20,8 +22,6 @@ from talent_scout.brief_facts import (
     seniority_sentence,
 )
 from talent_scout.brief_markdown import recommendations_markdown
-from talent_scout.market_stats import compute_salary_stats, top_employers
-from talent_scout.salary import normalise_salary
 from talent_scout.wording import count_of, singular_basis
 
 
@@ -204,7 +204,7 @@ def test_no_fact_about_how_the_search_was_run():
 def test_recency_is_only_a_finding_for_an_untrimmed_long_window(trimmed, days, reported):
     state = brief_state(disclosed=20)
     state["search_plan"]["max_days_old"] = days
-    note = nodes.recency_note(state | {"postings_trimmed": trimmed})
+    note = analyse_postings.recency_note(state | {"postings_trimmed": trimmed})
     state["market_stats"]["fetched_postings"]["recency"] = {
         "median_age_days": 2.0,
         "share_last_7_days": 0.6,

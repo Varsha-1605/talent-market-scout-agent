@@ -1,7 +1,7 @@
 import pytest
 
+from talent_scout.analysis.market_stats import top_employers
 from talent_scout.fetching.postings import dedupe_postings, employer_key, is_relevant
-from talent_scout.market_stats import top_employers
 
 
 def posting(id_, title, company="Acme", location="Bangalore"):

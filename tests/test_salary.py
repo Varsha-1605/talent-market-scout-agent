@@ -1,6 +1,6 @@
 import pytest
 
-from talent_scout.salary import default_currency, normalise_salary, parse_pay_quote, quote_appears_in_posting
+from talent_scout.analysis.salary import default_currency, normalise_salary, parse_pay_quote, quote_appears_in_posting
 
 
 def pay(low=None, high=None, predicted=False):

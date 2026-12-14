@@ -4,13 +4,13 @@ from datetime import UTC, datetime, timedelta
 import httpx
 import pytest
 
-from talent_scout import exchange_rates, nodes
+from talent_scout.analysis import analyse_postings, exchange_rates
+from talent_scout.analysis.exchange_rates import FIXED_RATES_PER_USD, get_rate
+from talent_scout.analysis.market_stats import compute_recency, compute_salary_stats, convert_histogram, top_employers
+from talent_scout.analysis.salary import normalise_salary
 from talent_scout.brief_rules import (
     choose_salary_band,
 )
-from talent_scout.exchange_rates import FIXED_RATES_PER_USD, get_rate
-from talent_scout.market_stats import compute_recency, compute_salary_stats, convert_histogram, top_employers
-from talent_scout.salary import normalise_salary
 
 
 def test_salary_stats_match_statistics_quantiles():
@@ -105,7 +105,7 @@ async def test_histogram_is_fetched_for_the_final_area(monkeypatch):
         asked.append((what, where, country))
         return {"histogram": {"100": 3}, "calls": 1, "cache_hits": 0, "retries": 0, "errors": []}
 
-    monkeypatch.setattr(nodes, "fetch_salary_histogram", fake_histogram)
+    monkeypatch.setattr(analyse_postings, "fetch_salary_histogram", fake_histogram)
     state = {
         "request": {},
         "location": "Shimla",
@@ -114,7 +114,7 @@ async def test_histogram_is_fetched_for_the_final_area(monkeypatch):
         "postings": [],
         "adzuna_calls_used": 4,
     }
-    update = await nodes.compute_market_stats(state)
+    update = await analyse_postings.compute_market_stats(state)
     assert asked == [("Physiotherapist", "Himachal Pradesh", "in")]
     assert update["adzuna_calls_used"] == 5
     assert update["market_stats"]["adzuna_market"]["salary_histogram"]["total_jobs"] == 3

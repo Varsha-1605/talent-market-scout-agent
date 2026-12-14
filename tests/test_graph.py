@@ -5,7 +5,8 @@ import httpx
 import pytest
 from langgraph.types import Command
 
-from talent_scout import brief_nodes, nodes
+from talent_scout import brief_nodes
+from talent_scout.analysis import analyse_postings
 from talent_scout.fetching import adzuna_client, fetch_postings
 from talent_scout.graph import build_graph
 from talent_scout.models import (
@@ -109,7 +110,7 @@ def fake_services(monkeypatch, tmp_path):
     monkeypatch.setattr(adzuna_client, "ADZUNA_SEMAPHORE", asyncio.Semaphore(5))
     monkeypatch.setattr(plan_request, "get_structured_model", structured_model)
     monkeypatch.setattr(fetch_postings, "get_structured_model", structured_model)
-    monkeypatch.setattr(nodes, "get_structured_model", structured_model)
+    monkeypatch.setattr(analyse_postings, "get_structured_model", structured_model)
     monkeypatch.setattr(brief_nodes, "get_structured_model", structured_model)
     monkeypatch.setattr(fetch_postings, "get_chat_model", lambda use_fast_model=False: FakeToolCallingModel())
     return settings
