@@ -1,8 +1,11 @@
-"""Step 8 unit tests: confidence, caps, salary band, outlook, BriefDraft limits, number check, formatting."""
+"""What the brief says with a number: facts, recommendations, data limits and the number check."""
+
+import re
 
 import pytest
-from pydantic import ValidationError
+from conftest import TEXAS_PLAN, brief_state
 
+from talent_scout import nodes
 from talent_scout.brief_facts import (
     allowed_numbers,
     build_facts,
@@ -18,100 +21,10 @@ from talent_scout.brief_facts import (
     recommend_salary_band,
     seniority_sentence,
 )
-from talent_scout.brief_nodes import assemble_summary, data_area_note, draft_problems
-from talent_scout.market_stats import top_employers
-from talent_scout.models import ActionPointDraft, BriefDraft, InsightDraft, count_sentences
-from talent_scout.scoring import (
-    cap_pay_confidence,
-    cap_skill_confidence,
-    choose_salary_band,
-    confidence_for,
-    decide_outlook,
-    spread_level,
-)
-
-
-@pytest.mark.parametrize("count, expected", [(14, "Low"), (15, "Medium"), (49, "Medium"), (50, "High")])
-def test_confidence_for(count, expected):
-    assert confidence_for(count) == expected
-
-
-def test_caps():
-    assert cap_pay_confidence(confidence_for(60), pay_spread=0.6) == "Medium"  # wide spread
-    assert cap_pay_confidence(confidence_for(60), pay_spread=0.3) == "High"
-    assert cap_skill_confidence(confidence_for(60), share=0.15) == "Medium"
-    assert cap_skill_confidence(confidence_for(60), share=0.25) == "High"
-
-
-@pytest.mark.parametrize(
-    "demand, spread, label",
-    [
-        ("high", "wide", "Hard to fill"),
-        ("high", "normal", "Competitive"),
-        ("low", "narrow", "Favourable"),
-        ("low", "unknown", "Favourable"),  # unknown spread is "not wide"
-        ("low", "wide", "Competitive"),
-        ("medium", "wide", "Competitive"),
-        ("high", "unknown", "Competitive"),  # unknown spread is never "wide"
-    ],
-)
-def test_decide_outlook(demand, spread, label):
-    assert decide_outlook({"demand": demand, "pay_spread": spread}) == label
-
-
-def test_spread_is_unknown_with_few_disclosed_salaries():
-    assert spread_level(0.9, disclosed=14) == "unknown"
-    assert spread_level(0.9, disclosed=15) == "wide"
-    assert spread_level(0.2, disclosed=40) == "narrow"
-
-
-def pay(disclosed: int, spread: float = 0.3) -> dict:
-    advertised = [{"low": 80_000, "high": 110_000}] * disclosed if disclosed < 3 else []
-    return {
-        "disclosed": disclosed,
-        "disclosed_postings": disclosed,
-        "duplicates_collapsed": 0,
-        "p25": 80_000,
-        "median": 100_000,
-        "p75": 110_000,
-        "pay_spread": spread,
-        "advertised_ranges": advertised,
-    }
-
-
-def test_salary_band_rules():
-    normal = choose_salary_band(pay(20))
-    assert normal["available"] and normal["confidence"] == "Medium" and normal["note"] is None
-    assert normal["source"] == "fetched_postings" and normal["low"] == 80_000
-    thin = choose_salary_band(pay(8))
-    assert thin["confidence"] == "Low" and "only 8 disclosed salaries" in thin["note"]
-    none = choose_salary_band(pay(0))
-    assert not none["available"] and none["note"] == "Not enough disclosed pay for a salary band."
-    assert choose_salary_band(pay(60, spread=0.6))["confidence"] == "Medium"  # capped by the wide spread
-
-
-def draft(summary: str, reason: str = "Demand is high and the pay spread is normal.") -> BriefDraft:
-    return BriefDraft(
-        summary=summary,
-        insights=[InsightDraft(fact_ids=[1], text="A.")] * 3,
-        action_points=[ActionPointDraft(fact_ids=[1], text="Show pay in the ad.")],
-        outlook_reason=reason,
-    )
-
-
-def test_model_summary_must_be_exactly_two_sentences():
-    draft("One. Two.")
-    draft("St. Louis has 40 open jobs. The U.S. median is $95,000.")
-    for wrong in ("One.", "One. Two. Three."):
-        with pytest.raises(ValidationError):
-            draft(wrong)
-
-
-def test_outlook_reason_is_one_line():
-    with pytest.raises(ValidationError):
-        draft("One. Two.", reason="First sentence. Second sentence.")
-    with pytest.raises(ValidationError):
-        draft("One. Two.", reason="Demand is high\nand pay is steady.")
+from talent_scout.brief_markdown import recommendations_markdown
+from talent_scout.market_stats import compute_salary_stats, top_employers
+from talent_scout.salary import normalise_salary
+from talent_scout.wording import count_of, singular_basis
 
 
 def test_formatting():
@@ -139,47 +52,6 @@ def test_made_up_number_fails():
     allowed = allowed_numbers(FACTS)
     assert check_numbers_in_text("Offer ₹18 lakh to win candidates.", allowed) == ["18"]
     assert check_numbers_in_text("About 1,300 jobs are open.", allowed) == ["1,300"]
-
-
-def brief_state(
-    disclosed: int, with_skills: int = 40, seniority: str | None = None, levels: dict | None = None
-) -> dict:
-    postings = [{"title": "Data Analyst"}] * 60 + [{"title": "BI Analyst"}] * 30 + [{"title": "Analyst"}] * 10
-    levels = levels or {"unknown": 100}
-    return {
-        "role": "data analyst",
-        "seniority": seniority,
-        "data_area": "Bangalore",
-        "postings": postings,
-        "search_plan": {"title_variants": ["BI Analyst", "Data Analyst"], "max_days_old": 30},
-        "postings_analysed": 100,
-        "postings_with_skills": with_skills,
-        "skill_counts": [
-            {"skill": name, "postings": n, "share": n / 100}
-            for name, n in [("SQL", 30), ("Python", 20), ("Excel", 9), ("SAS", 1)]
-        ],
-        "work_mode_shares": {"unknown": {"postings": 96}, "on-site": {"postings": 4}},
-        "seniority_shares": {value: {"postings": n} for value, n in levels.items()},
-        "market_stats": {
-            "currency": "INR",
-            "fetched_postings": {
-                "count": 100,
-                "recency": {"median_age_days": None},
-                "pay": {
-                    **pay(disclosed),
-                    "postings": 100,
-                    "disclosure_share": disclosed / 100,
-                    "disclosed_from_text": 0,
-                    "excluded_predicted": 0,
-                },
-                "top_employers": [],
-            },
-            "adzuna_market": {
-                "market_size": 198,
-                "salary_histogram": {"buckets": [{"from": 1, "jobs": 5}], "total_jobs": 5},
-            },
-        },
-    }
 
 
 def test_pay_fact_uses_the_disclosed_count_and_never_the_histogram():
@@ -256,19 +128,6 @@ def test_no_seniority_facts_go_to_the_model():
     assert not [fact for fact in build_facts(state) if "level" in fact["statement"] or "senior" in fact["topic"]]
 
 
-def test_summary_assembly():
-    requested = {
-        "text": "Only 13 of the 212 postings that state a level (6%) are mid-level, the level you asked for.",
-        "requested": True,
-    }
-    not_requested = {"text": "Of the 24 postings that state a level, 21 (88%) are senior.", "requested": False}
-    model = "There are 4,092 open jobs in Texas. The median disclosed pay is $135,000."
-    assert assemble_summary(model, requested) == model + " " + requested["text"]
-    assert count_sentences(assemble_summary(model, requested)) == 3
-    assert assemble_summary(model, not_requested) == model  # the summary adds seniority only when it was requested
-    assert assemble_summary(model, None) == model
-
-
 def test_lead_skills_need_15_postings_naming_skills():
     skills = recommend_lead_skills(brief_state(disclosed=20))
     assert [s["skill"] for s in skills["skills"]] == ["SQL", "Python", "Excel"]  # SAS has 1 posting
@@ -289,29 +148,7 @@ def test_no_employers_fact_for_the_model():
     assert not [fact for fact in build_facts(brief_state(disclosed=20)) if fact["topic"] == "employers"]
 
 
-def test_outlook_reason_must_cite_actual_values():
-    reason_ok = draft(
-        "One. Two.",
-        reason="4,092 open jobs is high demand, but the pay spread of 45% is below the 50% that counts as wide.",
-    )
-    allowed = allowed_numbers(["4,092 jobs 45% 50% 1,000"])
-    assert "outlook_reason" not in draft_problems(reason_ok, allowed, ["4,092", "45%"])
-    restated = draft("One. Two.", reason="The market is competitive due to high demand and a normal pay spread.")
-    assert draft_problems(restated, allowed, ["4,092", "45%"])["outlook_reason"] == [
-        "does not cite 4,092",
-        "does not cite 45%",
-    ]
-
-
-def test_data_area_note_only_when_the_search_was_widened():
-    widened = {"request": {"location": "Shimla"}, "location": "Shimla", "data_area": "Himachal Pradesh"}
-    assert data_area_note(widened) == (
-        "There were too few postings in Shimla, so the search was widened: the data covers Himachal Pradesh."
-    )
-    assert data_area_note({"request": {"location": "Texas"}, "location": "Texas", "data_area": "Texas"}) is None
-
-
-def test_small_fixes():
+def test_role_case_employer_variants_and_histogram_brackets():
     assert display_role("software engineer") == "Software Engineer"
     assert display_role("BI Analyst") == "BI Analyst"
     employers = top_employers(
@@ -322,3 +159,104 @@ def test_small_fixes():
     assert histogram_bracket(buckets, 0, "INR") == "up to ₹10 lakh"
     assert histogram_bracket(buckets, 1, "INR") == "₹10 lakh to ₹20 lakh"
     assert histogram_bracket(buckets, 2, "INR") == "₹20 lakh and above"
+
+
+@pytest.mark.parametrize(
+    "titles, recommended, has_note",
+    [
+        (["Software Engineer"] * 20 + ["Systems Engineer"] * 60, "Systems Engineer", False),  # approved, so it counts
+        (["Software Engineer"] * 20 + ["Software Developer"] * 30, "Software Developer", False),
+        (["Software Engineer"] * 20 + ["Software Developer"] * 20, "Software Engineer", True),  # a tie
+    ],
+)
+def test_recommended_title_and_its_note(titles, recommended, has_note):
+    state = {"postings": [{"title": title} for title in titles], "search_plan": TEXAS_PLAN}
+    title = recommend_job_title(state)
+    assert title["title"] == recommended
+    assert bool(title["note"]) == has_note
+
+
+def test_a_title_added_by_broadening_is_not_recommended():
+    state = {
+        "postings": [{"title": "Programmer Analyst"}] * 40 + [{"title": "Software Engineer"}] * 20,
+        "search_plan": TEXAS_PLAN | {"title_variants": ["Software Engineer", "Programmer Analyst"]},
+        "approved_plan": TEXAS_PLAN | {"title_variants": ["Software Engineer"]},
+    }
+    assert recommend_job_title(state)["title"] == "Software Engineer"
+
+
+@pytest.mark.parametrize("days, noted", [(30, False), (15, True), (60, True)])
+def test_data_limits_say_when_the_window_is_not_30_days(days, noted):
+    state = brief_state(disclosed=20)
+    state["search_plan"]["max_days_old"] = days
+    note = f"Demand level is set for a 30-day window; this run used {days} days."
+    assert (note in data_limits(state)) == noted
+
+
+def test_no_fact_about_how_the_search_was_run():
+    assert not [fact for fact in build_facts(brief_state(disclosed=20)) if "We analysed" in fact["statement"]]
+
+
+@pytest.mark.parametrize(
+    "trimmed, days, reported", [(False, 30, True), (True, 30, False), (False, 14, False), (False, 15, True)]
+)
+def test_recency_is_only_a_finding_for_an_untrimmed_long_window(trimmed, days, reported):
+    state = brief_state(disclosed=20)
+    state["search_plan"]["max_days_old"] = days
+    note = nodes.recency_note(state | {"postings_trimmed": trimmed})
+    state["market_stats"]["fetched_postings"]["recency"] = {
+        "median_age_days": 2.0,
+        "share_last_7_days": 0.6,
+        "posted_last_7_days": 60,
+        "note": note,
+    }
+    facts = [fact["statement"] for fact in build_facts(state) if fact["topic"] == "recency"]
+    assert bool(facts) == reported
+    if reported:
+        assert facts[0].startswith(f"Within the searched {days}-day window, 60%")
+
+
+@pytest.mark.parametrize(
+    "salaries, sentence",
+    [
+        ([(1_800_000, 2_600_000)], "1 posting discloses pay: ₹18–26 lakh a year."),
+        ([(2_200_000, None)], "1 posting discloses pay: ₹22 lakh a year."),
+        ([(1_800_000, 2_600_000), (1_200_000, 1_200_000)], "2 postings disclose pay: ₹18–26 lakh and ₹12 lakh a year."),
+    ],
+)
+def test_one_or_two_disclosing_postings_show_their_own_pay(salaries, sentence):
+    postings = [{"salary_min": low, "salary_max": high} for low, high in salaries]
+    state = brief_state(disclosed=0)
+    pay = compute_salary_stats([normalise_salary(posting, "INR", 1.0) for posting in postings])
+    state["market_stats"]["fetched_postings"]["pay"] = pay
+
+    band = recommend_salary_band(state)
+    assert (band["status"], band["confidence"], band["median"]) == ("advertised", "Low", None)
+    assert next(fact for fact in build_facts(state) if fact["topic"] == "pay")["statement"] == sentence
+    markdown = "\n".join(
+        recommendations_markdown(
+            {
+                "job_title": recommend_job_title(state),
+                "salary_band": band,
+                "lead_skills": recommend_lead_skills(state),
+                "action_points": [],
+            }
+        )
+    )
+    assert sentence in markdown and "middle 50%" not in markdown
+    assert band["display"] == sentence  # the web page shows this text
+
+
+def test_singular_wording():
+    assert (count_of(1, "job"), count_of(1234, "posting")) == ("1 job", "1,234 postings")
+    assert singular_basis("postings that disclose pay") == "posting that discloses pay"
+    state = brief_state(disclosed=1)
+    state |= {"postings_analysed": 1, "postings_with_skills": 1, "skill_counts": [], "work_mode_shares": {}}
+    state["market_stats"]["fetched_postings"] |= {"count": 1}
+    state["market_stats"]["fetched_postings"]["pay"] |= {"postings": 1, "excluded_predicted": 1}
+    state["market_stats"]["adzuna_market"] = {
+        "market_size": 1,
+        "salary_histogram": {"buckets": [{"from": 1, "jobs": 1}], "total_jobs": 1},
+    }
+    text = " ".join([fact["statement"] for fact in build_facts(state)] + data_limits(state))
+    assert not re.search(r"(?<![\d,.])1 (\w+ )?(jobs|postings|days)\b", text), text

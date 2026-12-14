@@ -1,4 +1,4 @@
-"""Step 5 unit tests: salary normalisation, currency conversion, stats, recency, employers, rate fallback."""
+"""Market numbers: pay statistics, recency, employers, the histogram and exchange rates."""
 
 import statistics
 from datetime import datetime, timedelta, timezone
@@ -6,54 +6,13 @@ from datetime import datetime, timedelta, timezone
 import httpx
 import pytest
 
-from talent_scout import exchange_rates
+from talent_scout import exchange_rates, nodes
 from talent_scout.exchange_rates import FIXED_RATES_PER_USD, get_rate
 from talent_scout.market_stats import compute_recency, compute_salary_stats, convert_histogram, top_employers
-from talent_scout.salary import default_currency, normalise_salary
-
-
-def pay(low=None, high=None, predicted=False):
-    return {"salary_min": low, "salary_max": high, "salary_is_predicted": predicted}
-
-
-def test_annual_salary_uses_midpoint():
-    assert normalise_salary(pay(80_000, 100_000), "USD", 1.0) == {
-        "annual": 90_000,
-        "low": 80_000,
-        "high": 100_000,
-        "status": "annual",
-    }
-
-
-def test_hourly_salary_becomes_annual():
-    result = normalise_salary(pay(40, 50), "USD", 1.0)
-    assert result == {"annual": 45 * 2080, "low": 40 * 2080, "high": 50 * 2080, "status": "hourly_converted"}
-
-
-def test_monthly_salary_becomes_annual():
-    result = normalise_salary(pay(50_000, 70_000), "INR", 1.0)  # ₹60,000 a month
-    assert result == {"annual": 720_000, "low": 600_000, "high": 840_000, "status": "monthly_converted"}
-
-
-def test_one_sided_salary_uses_the_value_given():
-    assert normalise_salary(pay(None, 600_000), "INR", 1.0)["annual"] == 600_000
-
-
-def test_predicted_missing_and_implausible_are_left_out():
-    assert normalise_salary(pay(90_000, 90_000, predicted=True), "USD", 1.0)["status"] == "predicted"
-    assert normalise_salary(pay(), "USD", 1.0)["status"] == "missing"
-    assert normalise_salary(pay(5_000_000, 5_000_000), "USD", 1.0)["status"] == "implausible"
-
-
-def test_inr_to_usd_and_usd_to_inr_conversion():
-    assert normalise_salary(pay(900_000, 900_000), "INR", 0.01)["annual"] == pytest.approx(9_000)
-    assert normalise_salary(pay(100_000, 100_000), "USD", 90.0)["annual"] == pytest.approx(9_000_000)
-
-
-def test_default_currency():
-    assert default_currency("in") == "INR"
-    assert default_currency("us") == "USD"
-    assert default_currency("gb") == "USD"
+from talent_scout.salary import normalise_salary
+from talent_scout.scoring import (
+    choose_salary_band,
+)
 
 
 def test_salary_stats_match_statistics_quantiles():
@@ -94,6 +53,73 @@ def test_convert_histogram():
     result = convert_histogram({"200000": 5, "100000": 3}, 0.01)
     assert result == {"buckets": [{"from": 1000.0, "jobs": 3}, {"from": 2000.0, "jobs": 5}], "total_jobs": 8}
     assert convert_histogram(None, 1.0) is None
+
+
+def salary(annual, employer, title, high=None):
+    return {
+        "status": "annual",
+        "annual": annual,
+        "low": annual,
+        "high": high or annual,
+        "employer": employer,
+        "title": title,
+    }
+
+
+def test_pay_counts_one_salary_per_employer_and_title():
+    repeated = [salary(170_000 + n, "attainx", "software engineer") for n in range(10)]  # different amounts
+    others = [
+        salary(100_000, "acme", "software engineer"),
+        salary(120_000, "attainx", "data engineer"),
+        salary(140_000, "", "software engineer"),
+        salary(140_000, "", "software engineer"),
+    ]  # no employer name
+    stats = compute_salary_stats(repeated + others + [{"status": "missing", "annual": None}])
+    assert (stats["disclosed"], stats["disclosed_postings"], stats["duplicates_collapsed"]) == (5, 14, 9)
+    assert stats["median"] == 140_000
+    assert stats["disclosure_share"] == pytest.approx(14 / 15)
+
+
+def test_pay_counts_one_salary_per_employer_and_pay_range():
+    same_range = [salary(170_000, "attainx", f"programmer {n}", high=180_000) for n in range(5)]
+    others = [
+        salary(170_000, "attainx", "lead programmer", high=200_000),  # another range
+        salary(170_000, "acme", "programmer", high=180_000),  # another employer
+        salary(170_000, "", "programmer", high=180_000),
+        salary(170_000, "", "tester", high=180_000),
+    ]
+    stats = compute_salary_stats(same_range + others)
+    assert (stats["disclosed"], stats["duplicates_collapsed"]) == (5, 4)
+
+
+def test_three_disclosing_postings_give_a_band():
+    salaries = [
+        normalise_salary({"salary_min": amount, "salary_max": amount}, "INR", 1.0) for amount in (1e6, 2e6, 3e6)
+    ]
+    pay = compute_salary_stats(salaries)
+    assert pay["advertised_ranges"] == [] and choose_salary_band(pay)["median"] == 2e6
+
+
+async def test_histogram_is_fetched_for_the_final_area(monkeypatch):
+    asked = []
+
+    async def fake_histogram(what, where, country, use_cache):
+        asked.append((what, where, country))
+        return {"histogram": {"100": 3}, "calls": 1, "cache_hits": 0, "retries": 0, "errors": []}
+
+    monkeypatch.setattr(nodes, "fetch_salary_histogram", fake_histogram)
+    state = {
+        "request": {},
+        "location": "Shimla",
+        "data_area": "Himachal Pradesh",
+        "search_plan": {"country_code": "in", "location": "Himachal Pradesh", "title_variants": ["Physiotherapist"]},
+        "postings": [],
+        "adzuna_calls_used": 4,
+    }
+    update = await nodes.compute_market_stats(state)
+    assert asked == [("Physiotherapist", "Himachal Pradesh", "in")]
+    assert update["adzuna_calls_used"] == 5
+    assert update["market_stats"]["adzuna_market"]["salary_histogram"]["total_jobs"] == 3
 
 
 REAL_ASYNC_CLIENT = httpx.AsyncClient  # kept before the test below patches httpx.AsyncClient

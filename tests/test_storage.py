@@ -1,4 +1,4 @@
-"""Step 9 unit tests: saved preferences (in-memory store) and how the run uses them."""
+"""Saved preferences (in-memory store) and how a run uses them."""
 
 import pytest
 from langgraph.store.memory import InMemoryStore

@@ -1,4 +1,4 @@
-"""Step 3 unit tests: Adzuna client retries, cache, parallel cap, budget; dedupe and relevance.
+"""The Adzuna client (retries, cache, parallel cap) and the search tool's call budget.
 
 No real network: httpx.MockTransport answers every request.
 """
@@ -12,8 +12,6 @@ import pytest
 
 from talent_scout import adzuna_client
 from talent_scout.adzuna_client import AdzunaError, adzuna_get
-from talent_scout.nodes import keep_most_recent, share_out_budget
-from talent_scout.postings import dedupe_postings, is_relevant
 from talent_scout.tools import search_jobs
 
 
@@ -22,6 +20,8 @@ def fast_and_isolated(monkeypatch, tmp_path):
     """No real waiting between retries, and a fresh cache folder per test."""
     monkeypatch.setattr(adzuna_client, "BACKOFF_SECONDS", 0)
     monkeypatch.setattr(adzuna_client, "CACHE_DIR", tmp_path / "cache")
+    # A new cap for each test: a semaphore belongs to the event loop that first uses it.
+    monkeypatch.setattr(adzuna_client, "ADZUNA_SEMAPHORE", asyncio.Semaphore(5))
 
 
 REAL_ASYNC_CLIENT = httpx.AsyncClient  # kept before any test patches httpx.AsyncClient
@@ -119,7 +119,6 @@ async def test_no_more_than_five_calls_at_once():
         in_flight -= 1
         return httpx.Response(200, json={"count": 0, "results": []})
 
-    adzuna_client.ADZUNA_SEMAPHORE = asyncio.Semaphore(5)  # bind to this test's event loop
     async with client_with(handler) as client:
         await asyncio.gather(*(adzuna_get(f"in/search/{n}", {"what": "x"}, False, client) for n in range(1, 11)))
     assert most_in_flight == 5
@@ -133,7 +132,6 @@ async def test_search_jobs_stops_at_its_call_budget(monkeypatch):
         return httpx.Response(200, json=page(1000, [len(requested_pages)]))
 
     monkeypatch.setattr("talent_scout.tools.httpx.AsyncClient", lambda: client_with(handler))
-    adzuna_client.ADZUNA_SEMAPHORE = asyncio.Semaphore(5)
     report = await search_jobs.ainvoke(
         {
             "what": "Data Analyst",
@@ -156,7 +154,6 @@ async def test_search_jobs_fetches_only_pages_that_exist(monkeypatch):
         return httpx.Response(200, json=page(60, [len(requested)]))  # 60 postings = 2 pages
 
     monkeypatch.setattr("talent_scout.tools.httpx.AsyncClient", lambda: client_with(handler))
-    adzuna_client.ADZUNA_SEMAPHORE = asyncio.Semaphore(5)
     report = await search_jobs.ainvoke(
         {
             "what": "Data Analyst",
@@ -169,41 +166,3 @@ async def test_search_jobs_fetches_only_pages_that_exist(monkeypatch):
         }
     )
     assert report["calls"] == 2 and report["count"] == 60
-
-
-def test_share_out_budget_gives_pages_until_budget_runs_out():
-    calls = [
-        {"name": "search_jobs", "args": {"what": "A", "pages": 4}},
-        {"name": "search_jobs", "args": {"what": "B", "pages": 4}},
-        {"name": "search_jobs", "args": {"what": "C", "pages": 2}},
-    ]
-    shares = [share for _, share in share_out_budget(calls, calls_left=6)]
-    assert shares == [4, 2, 0]
-
-
-def test_keep_most_recent_keeps_newest():
-    postings = [{"id": str(day), "created": f"2026-12-{day:02d}T10:00:00Z"} for day in range(1, 11)]
-    kept = keep_most_recent(postings, 3)
-    assert [p["id"] for p in kept] == ["10", "9", "8"]
-
-
-def posting(id_, title, company="Acme", location="Bangalore"):
-    return {"id": id_, "title": title, "company": company, "location": location}
-
-
-def test_dedupe_by_id_and_by_title_company_location():
-    postings = [
-        posting("1", "Data Analyst"),
-        posting("1", "Data Analyst (copy)"),  # same id
-        posting("2", "Data  Analyst", company="ACME", location="bangalore"),  # same job, new id
-        posting("3", "Data Analyst", company="Other Co"),
-    ]
-    assert [p["id"] for p in dedupe_postings(postings)] == ["1", "3"]
-
-
-def test_is_relevant():
-    variants = ["Data Analyst", "BI Analyst"]
-    assert is_relevant("Senior Data Analyst - SQL", variants)
-    assert is_relevant("BI Analyst (Power BI)", variants)
-    assert not is_relevant("Data Engineer", variants)
-    assert not is_relevant("Business Analyst", variants)

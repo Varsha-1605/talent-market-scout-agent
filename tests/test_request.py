@@ -1,10 +1,15 @@
-"""Step 1 unit tests: routing, question limits, supported countries."""
+"""Checking the request: routing, clarifying questions and supported countries."""
 
 import pytest
 from pydantic import ValidationError
 
+from talent_scout import nodes
 from talent_scout.models import RequestCheck
-from talent_scout.nodes import add_follow_up_questions, route_after_check, route_after_clarify
+from talent_scout.nodes import (
+    add_follow_up_questions,
+    route_after_check,
+    route_after_clarify,
+)
 from talent_scout.settings import is_supported_country
 
 
@@ -82,3 +87,8 @@ def test_is_supported_country():
     assert not is_supported_country("bd")
     assert not is_supported_country("")
     assert not is_supported_country(None)
+
+
+def test_unclear_request_is_asked_before_the_country_check():
+    assert nodes.route_after_check({"request_is_clear": False, "country_code": "ge"}) == "ask_clarifying_questions"
+    assert nodes.route_after_check({"request_is_clear": True, "country_code": "ge"}) == "finish_with_error"

@@ -1,7 +1,11 @@
-"""Step 2 unit tests: applying edits at the plan pause."""
+"""Applying and describing the user's edits at the plan pause."""
 
-from talent_scout.nodes import route_after_review
-from talent_scout.plan_edits import apply_plan_edits
+from conftest import TEXAS_PLAN
+
+from talent_scout.nodes import (
+    route_after_review,
+)
+from talent_scout.plan_edits import apply_plan_edits, describe_plan_changes
 
 PLAN = {
     "title_variants": ["Data Analyst", "Business Analyst"],
@@ -53,3 +57,16 @@ def test_valid_edit_kept_when_another_is_rejected():
 def test_route_after_review():
     assert route_after_review({}) == "fetch_postings"
     assert route_after_review({"error": "cancelled"}) == "finish_with_error"
+
+
+def test_plan_edits_in_plain_words():
+    edited = TEXAS_PLAN | {
+        "title_variants": ["Software Engineer", "Software Developer"],
+        "max_days_old": 15,
+        "target_postings": 50,
+    }
+    assert " · ".join(describe_plan_changes(TEXAS_PLAN, edited)) == (
+        "Removed title: Systems Engineer · Date range: 30 → 15 days · Target: 500 → 50"
+    )
+    assert describe_plan_changes(TEXAS_PLAN, TEXAS_PLAN) == []
+    assert describe_plan_changes(TEXAS_PLAN, TEXAS_PLAN | {"location": ""}) == ["Location: Texas → whole country"]

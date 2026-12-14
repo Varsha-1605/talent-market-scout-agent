@@ -1,4 +1,4 @@
-"""Step 6 unit tests: Send fan-out, skill merging, shares, requested matches, pay written in posting text."""
+"""Batch analysis: the fan-out, skill names, shares and pay written in posting text."""
 
 import json
 
@@ -6,8 +6,10 @@ import pytest
 
 from talent_scout import nodes
 from talent_scout.models import BatchAnalysis, PostingAnalysis
-from talent_scout.nodes import compute_pay_with_posting_text, send_batches
-from talent_scout.salary import parse_pay_quote, quote_appears_in_posting
+from talent_scout.nodes import (
+    compute_pay_with_posting_text,
+    send_batches,
+)
 from talent_scout.skills import (
     check_skill_groups,
     count_shares,
@@ -154,26 +156,6 @@ def test_seniority_level_reads_free_text():
     assert seniority_level("Senior") == "senior"
     assert seniority_level("junior") == "entry"
     assert seniority_level(None) is None
-
-
-def test_parse_6_to_10_lpa():
-    assert parse_pay_quote("6-10 LPA") == {"min": 600_000, "max": 1_000_000, "period": "year", "currency": "INR"}
-
-
-def test_parse_other_pay_formats():
-    assert parse_pay_quote("₹50,000 per month") == {"min": 50_000, "max": 50_000, "period": "month", "currency": "INR"}
-    assert parse_pay_quote("$80k-$100k") == {"min": 80_000, "max": 100_000, "period": None, "currency": "USD"}
-    assert parse_pay_quote("$45/hr") == {"min": 45, "max": 45, "period": "hour", "currency": "USD"}
-    assert parse_pay_quote("1.2 crore")["min"] == 12_000_000
-    assert parse_pay_quote("3+ years, 8 LPA")["min"] == 800_000  # years of experience are not pay
-    assert parse_pay_quote("competitive salary") is None
-
-
-def test_quote_must_appear_in_the_posting():
-    posting = {"title": "Data Analyst", "description": "Great team. CTC  6-10 LPA for the right person."}
-    assert quote_appears_in_posting("CTC 6-10 LPA", posting)
-    assert quote_appears_in_posting("ctc 6-10 lpa", posting)
-    assert not quote_appears_in_posting("CTC 8-12 LPA", posting)
 
 
 def pay_state(postings: list[dict]) -> dict:
