@@ -1,8 +1,11 @@
 """Fetching postings: the call budget, keeping the newest, and when to broaden the search."""
 
+from types import SimpleNamespace
+
 import pytest
 
 from talent_scout import nodes
+from talent_scout.models import SearchPlan
 from talent_scout.nodes import (
     keep_most_recent,
     route_after_fetch,
@@ -76,3 +79,79 @@ def test_keep_most_recent_keeps_newest():
     postings = [{"id": str(day), "created": f"2026-12-{day:02d}T10:00:00Z"} for day in range(1, 11)]
     kept = keep_most_recent(postings, 3)
     assert [p["id"] for p in kept] == ["10", "9", "8"]
+
+
+class FixedModel:
+    """Stands in for both model calls made while fetching: the tool calls and the revised plan."""
+
+    def __init__(self, reply):
+        self.reply = reply
+
+    def bind_tools(self, tools):
+        return self
+
+    async def ainvoke(self, messages):
+        return self.reply
+
+
+class FakeSearch:
+    """Stands in for the search_jobs tool: records each call and answers with the given report."""
+
+    def __init__(self, reports: dict):
+        self.reports = reports
+        self.calls = []
+
+    async def ainvoke(self, args: dict) -> dict:
+        self.calls.append(args)
+        report = self.reports.get(args["what"], {})
+        empty = {"what": args["what"], "count": None, "postings": [], "calls": 1, "cache_hits": 0, "retries": 0}
+        return empty | {"errors": []} | report
+
+
+PLAN = {
+    "title_variants": ["Data Analyst", "BI Analyst"],
+    "location": "Pune",
+    "country_code": "in",
+    "max_days_old": 30,
+    "target_postings": 100,
+}
+
+
+def search_call(what: str, **changes) -> dict:
+    args = {"what": what, "where": "Pune", "country": "in", "max_days_old": 30, "pages": 1} | changes
+    return {"name": "search_jobs", "args": args}
+
+
+def found(title: str, number: int) -> dict:
+    return {"id": str(number), "title": title, "company": f"C{number}", "location": "Pune", "description": title}
+
+
+async def fetch_with(monkeypatch, tool_calls: list[dict], reports: dict, state: dict | None = None):
+    search = FakeSearch(reports)
+    monkeypatch.setattr(nodes, "get_chat_model", lambda: FixedModel(SimpleNamespace(tool_calls=tool_calls)))
+    monkeypatch.setattr(nodes, "search_jobs", search)
+    start = {"search_plan": PLAN, "request": {"use_cache": False}, "location": "Pune"}
+    return await nodes.fetch_postings(start | (state or {})), search
+
+
+async def test_fetch_keeps_relevant_postings_and_counts_the_calls(monkeypatch):
+    reports = {"Data Analyst": {"count": 70, "postings": [found("Data Analyst", 1), found("Chef", 2)]}}
+    update, search = await fetch_with(monkeypatch, [search_call("Data Analyst")], reports)
+    assert [p["id"] for p in update["postings"]] == ["1"]
+    assert (update["market_size"], update["adzuna_calls_used"]) == (70, 1)
+    assert search.calls[0]["use_cache"] is False and search.calls[0]["max_calls"] == 1
+
+
+async def test_fetch_searches_each_title_itself_when_the_model_makes_no_call(monkeypatch):
+    update, search = await fetch_with(monkeypatch, [], {})
+    assert [call["what"] for call in search.calls] == ["Data Analyst", "BI Analyst"]
+    assert any("made no search_jobs call" in note for note in update["notes"])
+
+
+async def test_broadening_keeps_country_target_and_first_location(monkeypatch):
+    revised = SearchPlan(**(PLAN | {"country_code": "us", "target_postings": 10, "location": "Mumbai"}))
+    revised.max_days_old = 90
+    monkeypatch.setattr(nodes, "get_structured_model", lambda schema: FixedModel(revised))
+    update = await nodes.broaden_search({"search_plan": PLAN, "postings": []})
+    assert update["search_plan"] == PLAN | {"max_days_old": 90}
+    assert update["broaden_attempts"] == 1

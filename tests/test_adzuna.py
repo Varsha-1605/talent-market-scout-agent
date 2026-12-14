@@ -12,7 +12,7 @@ import pytest
 
 from talent_scout import adzuna_client
 from talent_scout.adzuna_client import AdzunaError, adzuna_get
-from talent_scout.tools import search_jobs
+from talent_scout.tools import fetch_salary_histogram, search_jobs
 
 
 @pytest.fixture(autouse=True)
@@ -166,3 +166,20 @@ async def test_search_jobs_fetches_only_pages_that_exist(monkeypatch):
         }
     )
     assert report["calls"] == 2 and report["count"] == 60
+
+
+async def test_salary_histogram_is_returned_with_its_call_count(monkeypatch):
+    def handler(request):
+        return httpx.Response(200, json={"histogram": {"60000": 4}})
+
+    monkeypatch.setattr("talent_scout.tools.httpx.AsyncClient", lambda: client_with(handler))
+    report = await fetch_salary_histogram("Data Analyst", "Austin", "US", use_cache=False)
+    assert report == {"histogram": {"60000": 4}, "calls": 1, "cache_hits": 0, "retries": 0, "errors": []}
+
+
+async def test_a_failed_salary_histogram_is_reported_not_raised(monkeypatch):
+    monkeypatch.setattr(
+        "talent_scout.tools.httpx.AsyncClient", lambda: client_with(lambda request: httpx.Response(401))
+    )
+    report = await fetch_salary_histogram("Data Analyst", "", "us", use_cache=False)
+    assert report["histogram"] is None and report["calls"] == 1 and "401" in report["errors"][0]

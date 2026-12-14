@@ -5,11 +5,7 @@ from pydantic import ValidationError
 
 from talent_scout import nodes
 from talent_scout.models import RequestCheck
-from talent_scout.nodes import (
-    add_follow_up_questions,
-    route_after_check,
-    route_after_clarify,
-)
+from talent_scout.nodes import add_follow_up_questions, finish_with_error, route_after_check, route_after_clarify
 from talent_scout.settings import is_supported_country
 
 
@@ -92,3 +88,17 @@ def test_is_supported_country():
 def test_unclear_request_is_asked_before_the_country_check():
     assert nodes.route_after_check({"request_is_clear": False, "country_code": "ge"}) == "ask_clarifying_questions"
     assert nodes.route_after_check({"request_is_clear": True, "country_code": "ge"}) == "finish_with_error"
+
+
+async def test_error_for_an_unsupported_country_lists_the_supported_ones():
+    result = await finish_with_error({"country_code": "bd", "location": "Dhaka"})
+    assert "'Dhaka'" in result["error"] and "India (in)" in result["error"]
+
+
+async def test_error_repeats_what_adzuna_said():
+    result = await finish_with_error({"country_code": "in", "fetch_errors": ["HTTP 401"]})
+    assert result["error"].endswith("Adzuna said: HTTP 401")
+
+
+async def test_an_error_already_set_is_kept():
+    assert await finish_with_error({"error": "cancelled", "country_code": "bd"}) == {}
