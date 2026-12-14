@@ -208,6 +208,21 @@ function showPlan(threadId, plan) {
 
 // ---------- the brief ----------
 
+function marketParts(market) {
+  const count = market.market_size === null
+    ? "Adzuna gave no market-wide count."
+    : `${countOf(market.market_size, "open job")} matching the main title, posted in the last ${market.window_days} days (Adzuna's own count, not our postings).`;
+  const parts = [element("h3", {}, "Market-wide context (Adzuna)"), element("p", {}, count)];
+  const histogram = market.salary_histogram;
+  if (histogram) {
+    parts.push(
+      element("p", {}, element("strong", {}, `Salary histogram: ${countOf(histogram.total_jobs, "job")}. `), histogram.note),
+      table(["Salary", "Jobs"], histogram.buckets.map((bucket) => [bucket.label, bucket.jobs.toLocaleString("en-US")])),
+    );
+  }
+  return parts;
+}
+
 function badge(confidence) {
   return element("span", { class: `badge ${confidence}` }, `${confidence} confidence`);
 }
@@ -242,7 +257,8 @@ function recommendationParts(recommendations) {
   const parts = [element("h3", {}, "Job title")];
   if (title.available) {
     parts.push(element("p", {}, element("strong", {}, title.title), ` — used by ${title.postings} of ${countOf(title.out_of, "posting")} `,
-      badge(title.confidence)), element("p", { class: "muted" }, title.note));
+      badge(title.confidence)));
+    if (title.note) parts.push(element("p", { class: "muted" }, title.note));
   } else {
     parts.push(element("p", {}, title.note));
   }
@@ -274,10 +290,10 @@ function runNoteParts(brief) {
   const lines = [
     `Questions: ${answers.length ? answers.join("; ") : "none needed"}`,
     `Assumptions: ${method.assumptions.join(" ") || "none"}`,
-    `Plan edits: ${method.plan_edits.join("; ") || "none"}`,
+    `Plan edits: ${method.plan_edits.join(" · ") || "none"}`,
     `Searched: ${method.titles_searched.join(", ")} in ${method.area_covered}, last ${method.days} days`,
     `Postings analysed: ${method.postings_analysed}`,
-    `Run time: ${method.run_time_seconds} seconds`,
+    `Processing time: ${method.processing_time_seconds} seconds (your answers and approval not counted)`,
   ];
   const log = element("details", {}, element("summary", {}, "Full run log"), bulletList(brief.run_notes));
   return [element("h3", {}, "Run notes"), bulletList(lines), log];
@@ -287,7 +303,6 @@ async function showBrief(threadId) {
   const base = `/api/runs/${threadId}`;
   const brief = await api(`${base}/brief.json`);
   const outlook = brief.outlook;
-  const marketSize = brief.market_wide.market_size;
 
   byId("brief").replaceChildren(
     element("h2", {}, `${brief.role}, ${brief.requested_location}`),
@@ -302,6 +317,7 @@ async function showBrief(threadId) {
     element("h3", {}, "Hiring outlook"),
     element("p", {}, element("span", { class: "outlook" }, outlook.label), " ", badge(outlook.confidence), " ",
       element("span", { class: "muted" }, `${countOf(outlook.postings, "posting")} analysed`)),
+    ...(outlook.confidence_note ? [element("p", { class: "muted" }, outlook.confidence_note)] : []),
     element("p", {}, outlook.reason),
     table(["Signal", "Value", "Level", "Thresholds", "Source"],
       outlook.signals.map((signal) => [signal.name, signal.value, signal.level, signal.thresholds, SOURCE_NAMES[signal.source]])),
@@ -311,8 +327,7 @@ async function showBrief(threadId) {
     element("h3", {}, "Insights"),
     element("ul", {}, ...brief.insights.map(evidence)),
 
-    element("h3", {}, "Market-wide context (Adzuna)"),
-    element("p", {}, marketSize === null ? "Adzuna gave no market-wide count." : `${countOf(marketSize, "open job")} matching the main title (Adzuna's own count, not our postings).`),
+    ...marketParts(brief.market_wide),
 
     element("h3", {}, "Data limits"),
     bulletList(brief.data_limits),

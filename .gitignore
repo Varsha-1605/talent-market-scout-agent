@@ -12,6 +12,9 @@ Joveo_Talent_Agent_Assessment*.pdf
 data/
 output/
 
+# Briefs saved from manual testing
+review_samples/
+
 # Python
 .venv/
 __pycache__/

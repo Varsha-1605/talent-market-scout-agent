@@ -180,10 +180,10 @@ def test_thin_work_mode_is_a_data_limit_not_a_fact():
     assert not [fact for fact in build_facts(state) if "name a concrete skill" in fact["statement"]]
 
 
-def test_job_title_is_the_variant_most_postings_use():
-    title = recommend_job_title(brief_state(disclosed=20))
-    assert (title["title"], title["postings"], title["out_of"]) == ("Data Analyst", 60, 100)
-    assert title["confidence"] == "High"
+def test_job_title_is_never_a_different_job():
+    title = recommend_job_title(brief_state(disclosed=20))  # the main title is BI Analyst; 60 say Data Analyst
+    assert (title["title"], title["postings"], title["out_of"]) == ("BI Analyst", 30, 100)
+    assert title["confidence"] == "Medium"
 
 
 def test_salary_band_status_and_seniority_caveat():

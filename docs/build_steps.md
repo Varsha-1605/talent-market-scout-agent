@@ -433,6 +433,27 @@ Added while building: `parse_pay_quote()` skips numbers followed by "years" or "
 
 ---
 
+## Fixes from testing the web page
+
+**Task:**
+- The job title is the plan's main title, or another name for the same job used by more postings; the plan prompt asks only for other names.
+- The outlook is at most Medium when a signal is unknown, and says which.
+- No fact about how the search was run; drafts claiming "comprehensive" are asked again.
+- Recency is a finding only for an untrimmed set over more than 14 days.
+- Processing time leaves out the two pauses; total time is only in `brief.json`.
+- Adzuna's counts say what they cover: the open-job count is for the searched days; the histogram can't be filtered by date.
+- The web page shows the salary histogram; plan edits are in plain words.
+
+**Expected:**
+- [x] Unit tests in `tests/test_review_fixes.py` pass, with all earlier tests
+- [ ] Live: Software Engineer, Bangalore and Engineer, Texas (target 50, 30 days) reviewed by the user
+
+**Summary:**
+- **Wanted:** nothing in the brief misleads about the job title, confidence, recency, timing or Adzuna's numbers.
+- **Got:** Reruns (target 50, 30 days): both recommend Software Engineer, Systems Engineer is no longer planned, the Bangalore outlook is capped at Medium, neither has a recency insight, and processing took 19 s and 17 s. 172 unit tests pass. Also found: one employer's repeated ad supplies 10 of Texas's 18 salaries (not yet fixed).
+
+---
+
 ## Step 12: Samples and docs
 
 **Task:**

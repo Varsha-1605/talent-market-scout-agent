@@ -19,6 +19,25 @@ EDIT_KEYS = {
 }
 
 
+def describe_plan_changes(before: dict, after: dict) -> list[str]:
+    """The user's plan edits in plain words, e.g. "Removed title: Systems Engineer", "Target: 500 → 50"."""
+    changes = []
+    old_titles, new_titles = before["title_variants"], after["title_variants"]
+    changes += [f"Removed title: {title}" for title in old_titles if title not in new_titles]
+    changes += [f"Added title: {title}" for title in new_titles if title not in old_titles]
+    if not changes and old_titles != new_titles:
+        changes.append(f"Main title: {new_titles[0]}")
+    if before["location"] != after["location"]:
+        changes.append(f"Location: {before['location'] or 'whole country'} → {after['location'] or 'whole country'}")
+    if before["country_code"] != after["country_code"]:
+        changes.append(f"Country: {before['country_code']} → {after['country_code']}")
+    if before["max_days_old"] != after["max_days_old"]:
+        changes.append(f"Date range: {before['max_days_old']} → {after['max_days_old']} days")
+    if before["target_postings"] != after["target_postings"]:
+        changes.append(f"Target: {before['target_postings']} → {after['target_postings']}")
+    return changes
+
+
 def apply_plan_edits(plan: dict, edits: dict) -> tuple[dict, list[str], list[str]]:
     """Apply each edit on its own, keeping only the ones that pass SearchPlan's checks.
 

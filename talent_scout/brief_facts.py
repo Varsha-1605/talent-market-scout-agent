@@ -108,29 +108,25 @@ def build_facts(state: dict) -> list[dict]:
     analysed = state.get("postings_analysed", count)
     plan = state["search_plan"]
     main_title = plan["title_variants"][0]
+    days = plan["max_days_old"]
     area = state["data_area"]
-    role = display_role(state["role"])
     facts = []
-
-    add_fact(
-        facts, "coverage",
-        f"We analysed {count_of(count, 'job posting')} for {role} in {area}, posted in the last {plan['max_days_old']} days.",
-        count, "postings", confidence_for(count), FETCHED,
-    )
+    # Facts are market findings only: how we ran the search ("we analysed N postings") is not one.
 
     market_size = stats["adzuna_market"].get("market_size")
     if market_size is not None:
         add_fact(
             facts, "demand",
-            f"Adzuna lists {count_of(market_size, 'open job')} matching '{main_title}' in {area} (market-wide count).",
+            f"Adzuna lists {count_of(market_size, 'open job')} matching '{main_title}' in {area}, posted in the last "
+            f"{days} days (market-wide count).",
             market_size, "open jobs on Adzuna", confidence_for(market_size), MARKET,
         )
 
     recency = fetched["recency"]
-    if recency["median_age_days"] is not None:
+    if not recency.get("note") and recency["median_age_days"] is not None:
         add_fact(
             facts, "recency",
-            f"{format_percent(recency['share_last_7_days'])} of the analysed postings "
+            f"Within the searched {days}-day window, {format_percent(recency['share_last_7_days'])} of the analysed postings "
             f"({format_count(recency['posted_last_7_days'])}) {verb(recency['posted_last_7_days'], 'was', 'were')} "
             f"posted in the last 7 days; the median posting is {count_of(round(recency['median_age_days']), 'day')} old.",
             count, "postings", confidence_for(count), FETCHED,
@@ -197,12 +193,18 @@ def build_facts(state: dict) -> list[dict]:
         biggest = max(range(len(buckets)), key=lambda i: buckets[i]["jobs"])
         add_fact(
             facts, "market_pay",
-            f"Adzuna's market-wide salary data covers {count_of(histogram['total_jobs'], 'job')}, including Adzuna's "
-            f"own estimates; the largest group ({count_of(buckets[biggest]['jobs'], 'job')}) is in the "
+            f"Adzuna's salary histogram covers {count_of(histogram['total_jobs'], 'job')} (not limited to the searched "
+            f"dates), including Adzuna's own estimates; the largest group ({count_of(buckets[biggest]['jobs'], 'job')}) is in the "
             f"{histogram_bracket(buckets, biggest, currency)} bracket. Context only, not the recommended band.",
-            histogram["total_jobs"], "jobs on Adzuna", confidence_for(histogram["total_jobs"]), MARKET,
+            histogram["total_jobs"], "jobs in Adzuna's salary histogram", confidence_for(histogram["total_jobs"]), MARKET,
         )
     return facts
+
+
+HISTOGRAM_NOTE = (
+    "Adzuna's salary histogram can't be filtered by date and counts its own set of jobs, so its total "
+    "differs from the open-job count."
+)
 
 
 def histogram_bracket(buckets: list[dict], index: int, currency: str) -> str:
@@ -248,18 +250,38 @@ def seniority_sentence(state: dict) -> dict | None:
     return {"text": text, "postings": total, "confidence": confidence_for(total), "requested": bool(requested)}
 
 
+# Words that employers swap freely in one job title: "Software Developer" is a Software Engineer.
+SAME_WORK_WORDS = {"developer": "engineer", "programmer": "engineer"}
+
+
+def same_job(title: str, other: str) -> bool:
+    """True only if the two titles are clearly the same job: equal once the swappable words are
+    treated as one and spaces and hyphens are ignored. "Systems Engineer" is not a "Software Engineer"."""
+    def key(text: str) -> str:
+        return "".join(SAME_WORK_WORDS.get(word, word) for word in re.findall(r"[a-z0-9+#]+", text.lower()))
+
+    return key(title) == key(other)
+
+
 def recommend_job_title(state: dict) -> dict:
-    """The plan's title variant that the most analysed postings use."""
+    """The requested role's main title (the plan's first), unless another name for the same job
+    is used by more of the analysed postings."""
     postings = state["postings"]
     variants = state["search_plan"]["title_variants"]
-    counts = {variant: sum(1 for p in postings if is_relevant(p["title"], [variant])) for variant in variants}
+    main_title = variants[0]
+    counts = {
+        variant: sum(1 for p in postings if is_relevant(p["title"], [variant]))
+        for variant in variants if same_job(variant, main_title)
+    }  # the main title comes first, so it wins a tie
     title, used = max(counts.items(), key=lambda item: item[1])
     if used < MIN_POSTINGS_FOR_RECOMMENDATION:
         return {"available": False, "title": None, "postings": used, "out_of": len(postings), "confidence": None,
-                "note": f"No title is used by {MIN_POSTINGS_FOR_RECOMMENDATION} or more postings."}
+                "note": f"Neither {main_title} nor another name for it is used by "
+                        f"{MIN_POSTINGS_FOR_RECOMMENDATION} or more postings."}
     return {"available": True, "title": title, "postings": used, "out_of": len(postings),
             "confidence": confidence_for(used),
-            "note": f"This count partly reflects the search plan: more pages were fetched for the main title, {variants[0]}."}
+            "note": f"This count partly reflects the search plan: more pages were fetched for the main title, {main_title}."
+                    if title == main_title else None}
 
 
 def seniority_caveat(state: dict) -> str | None:
@@ -362,7 +384,7 @@ def outlook_signals(state: dict) -> tuple[dict, list[dict]]:
         spread_value = f"{format_percent(pay['pay_spread'])} of the median, from {format_count(pay['disclosed'])} disclosed salaries"
     signals = [
         {
-            "name": "Demand (open jobs on Adzuna)",
+            "name": f"Demand (open jobs on Adzuna, last {state['search_plan']['max_days_old']} days)",
             "value": count_of(market_size, "job") if market_size is not None else "unknown",
             "level": demand,
             "thresholds": f"high at {format_count(HIGH_DEMAND_MARKET_SIZE)} or more; low below {format_count(LOW_DEMAND_MARKET_SIZE)}",

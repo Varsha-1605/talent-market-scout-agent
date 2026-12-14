@@ -255,6 +255,7 @@ class Outlook(BaseModel):
     label: Literal["Hard to fill", "Competitive", "Favourable"]
     confidence: Confidence
     postings: int  # postings analysed, which the confidence is based on
+    confidence_note: str | None = None  # which signal is missing, when one is
     reason: str
     signals: list[OutlookSignal]
     rule: str
@@ -282,7 +283,8 @@ class MarketBrief(BaseModel):
     method: dict  # client-facing "How this brief was made": questions, plan edits, area, postings, pay sources...
     facts: list[dict]
     run_notes: list[str]  # the full technical log (brief.json only)
-    run_time_seconds: float
+    run_time_seconds: float  # start to brief, including the pauses (brief.json only)
+    processing_time_seconds: float  # without the time waiting for the user
 
 
 class PlanReview(BaseModel):

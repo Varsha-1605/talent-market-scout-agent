@@ -44,9 +44,12 @@ Rules:
 PLAN_SEARCH = """You plan a job-postings search for a talent market brief.
 
 Write:
-- title_variants: 1 to 5 job titles employers actually use in postings for this role in this country, most common first.
+- title_variants: 1 to 5 job titles employers actually use in postings for this role in this country. The first is
+  the requested role's own title; then other names for it, most common first.
   Each variant must be another name for the SAME job: a posting a recruiter would fill with the same candidate,
   doing the same daily work. Leave out neighbouring jobs that need a different skill set, and seniority levels.
+  A title naming a different field or specialism is a different job: a Systems Engineer is not a Software Engineer,
+  and a Data Scientist is not a Data Analyst.
   Example for Data Analyst: "Data Analyst", "Analytics Analyst", "Reporting Analyst", "BI Analyst".
   It is fine, and often better, to give fewer than 5. Do not add words like Junior, Senior, Lead or Principal unless a seniority is given,
   and then only that seniority.
@@ -110,6 +113,8 @@ Numbers:
 
 Content:
 - Never mention seniority or experience levels anywhere: the brief adds its own seniority finding.
+- Never describe the research itself (how many postings were analysed), and never call it comprehensive or
+  complete: the facts come from short extracts of one job site.
 - summary: exactly 2 sentences, each with its number: the first on demand, the second on pay (if little or no
   pay is disclosed, say how many postings show it). Name the area the data covers.
   No filler sentence that only restates the outlook or says the data is partial.
@@ -118,7 +123,8 @@ Content:
   from our fetched postings in separate insights, and make clear which is which ("across the market" vs "in the
   postings we analysed"). If a requested_work_mode fact exists, one insight must use it.
 - An insight that uses the market_pay fact must say that Adzuna's data includes its own salary estimates.
-  Its top bracket is open-ended ("and above"): never read it as meaning high salaries are common.
+  Its top bracket is open-ended ("and above"): never read it as meaning high salaries are common, and do not
+  write any remark about that.
 - No trailing "suggesting...", "indicating..." or "showing..." clause unless that clause states a fact from the
   list. If the fact alone is the finding, end the sentence there.
 - Be honest about thin data: when a fact has Low confidence, say it is directional only and draw no conclusion

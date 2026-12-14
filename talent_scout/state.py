@@ -29,6 +29,7 @@ class AgentState(TypedDict, total=False):
     # Plan
     search_plan: dict  # SearchPlan as a dict (after the user's edits)
     plan_edits: list[str]  # edits the user made at pause 2, e.g. "max_days_old: 30 -> 60"
+    plan_changes: list[str]  # the same edits in plain words, e.g. "Date range: 30 → 60 days"
 
     # Fetch
     broaden_attempts: int  # 0 to 2; drives route_after_fetch
@@ -37,6 +38,7 @@ class AgentState(TypedDict, total=False):
     adzuna_retries: int  # retries after 429, 5xx or timeouts
     fetch_errors: list[str]  # Adzuna errors from the latest fetch (empty if none)
     postings: list[dict]  # relevant postings, de-duplicated, across all fetches
+    postings_trimmed: bool  # True when only the most recent postings were kept (more matched than the target)
     data_area: str  # the area the fetched data covers (may be wider than the request after broadening)
     market_size: int | None  # Adzuna's total count of matching jobs (market-wide, not what we fetched)
     salary_histogram: dict | None  # Adzuna's market-wide salary histogram {salary bucket: job count}, local currency
@@ -56,6 +58,10 @@ class AgentState(TypedDict, total=False):
     requested_work_mode_matches: dict | None  # postings matching the requested work mode, if one was given
     postings_analysed: int  # postings the model returned an analysis for
     postings_with_skills: int  # analysed postings that name at least one concrete skill
+
+    # Time spent waiting for the user, left out of the processing time
+    paused_at: float  # Unix time, set by the node just before a pause
+    paused_seconds: float  # total of both pauses
 
     # Outlook and brief
     run_started_at: float  # Unix time, set by load_preferences; the brief records the total run time

@@ -118,7 +118,8 @@ async def test_low_confidence_outlook_says_so(monkeypatch):
 
 @pytest.mark.parametrize("count, confidence", [(14, "Low"), (15, "Medium"), (50, "High")])
 async def test_outlook_confidence_thresholds(count, confidence):
-    state = brief_state(disclosed=0)
+    state = brief_state(disclosed=20)  # both signals known, so only the posting count matters
+    state["market_stats"]["fetched_postings"]["pay"]["pay_spread"] = 0.3
     state["postings_analysed"] = count
     assert (await brief_nodes.decide_outlook(state))["outlook"]["confidence"] == confidence
 

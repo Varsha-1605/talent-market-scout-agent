@@ -21,7 +21,7 @@ from talent_scout.models import (
     SearchPlan,
     SkillGroups,
 )
-from talent_scout.plan_edits import apply_plan_edits
+from talent_scout.plan_edits import apply_plan_edits, describe_plan_changes
 from talent_scout.postings import dedupe_postings, is_relevant
 from talent_scout.salary import (
     LOCAL_CURRENCY,
@@ -78,6 +78,7 @@ async def load_preferences(state: dict, *, store: BaseStore | None = None) -> di
     return {
         "request": request,
         "run_started_at": time.time(),
+        "paused_seconds": 0.0,
         "preferences": preferences,
         "broaden_attempts": 0,
         "adzuna_calls_used": 0,
@@ -129,6 +130,7 @@ async def check_request(state: dict) -> dict:
         "location": check.location,
         "country_code": check.country_code.strip().lower(),
         "seniority": request.get("seniority"),
+        "paused_at": time.time(),  # used only if the next step is the questions pause
         "assumptions": assumptions,
         "notes": [f"Request check: {'clear' if check.is_clear else 'unclear'}. {check.reason}"],
     }
@@ -142,6 +144,7 @@ async def ask_clarifying_questions(state: dict) -> dict:
     """
     questions = state["clarifying_questions"]
     answers = interrupt({"kind": "questions", "questions": questions})
+    paused_seconds = seconds_paused(state)
     if isinstance(answers, str):
         answers = [answers]
     answers = [str(answer).strip() for answer in answers]
@@ -159,6 +162,7 @@ async def ask_clarifying_questions(state: dict) -> dict:
         ]
     )
     return {
+        "paused_seconds": paused_seconds,
         "clarifying_answers": answers,
         "role": clarified.role,
         "location": clarified.location,
@@ -166,6 +170,12 @@ async def ask_clarifying_questions(state: dict) -> dict:
         "seniority": clarified.seniority or state.get("seniority"),
         "assumptions": clarified.assumptions,
     }
+
+
+def seconds_paused(state: dict) -> float:
+    """All waiting for the user so far, counting the pause that has just ended."""
+    now = time.time()
+    return state.get("paused_seconds", 0.0) + now - state.get("paused_at", now)
 
 
 async def plan_search(state: dict) -> dict:
@@ -182,7 +192,7 @@ async def plan_search(state: dict) -> dict:
     plan: SearchPlan = await model.ainvoke(
         [SystemMessage(prompts.PLAN_SEARCH), HumanMessage(json.dumps(resolved))]
     )
-    return {"search_plan": plan.model_dump()}
+    return {"search_plan": plan.model_dump(), "paused_at": time.time()}
 
 
 async def review_plan(state: dict) -> dict:
@@ -193,14 +203,22 @@ async def review_plan(state: dict) -> dict:
     """
     plan = state["search_plan"]
     reply = interrupt({"kind": "plan", "plan": plan})
+    paused_seconds = seconds_paused(state)
     review = PlanReview.model_validate(reply or {})
     if not review.approved:
-        return {"error": "The run was cancelled at the plan review.", "notes": ["Plan rejected by the user."]}
+        return {"error": "The run was cancelled at the plan review.", "paused_seconds": paused_seconds,
+                "notes": ["Plan rejected by the user."]}
 
     new_plan, accepted, rejected = apply_plan_edits(plan, review.edits)
     notes = [f"Plan edit rejected: {reason}" for reason in rejected]
     notes.append("Plan approved with edits." if accepted else "Plan approved without edits.")
-    return {"search_plan": new_plan, "plan_edits": accepted, "notes": notes}
+    return {
+        "search_plan": new_plan,
+        "plan_edits": accepted,
+        "plan_changes": describe_plan_changes(plan, new_plan),
+        "paused_seconds": paused_seconds,
+        "notes": notes,
+    }
 
 
 def route_after_review(state: dict) -> str:
@@ -319,6 +337,7 @@ async def fetch_postings(state: dict) -> dict:
     notes.extend(f"Adzuna error: {error}" for error in errors)
     update = {
         "postings": all_postings,
+        "postings_trimmed": len(all_relevant) > len(all_postings),
         "market_size": market_size,
         "adzuna_calls_used": calls_used + calls,
         "cache_hits": state.get("cache_hits", 0) + cache_hits,
@@ -340,6 +359,19 @@ async def fetch_postings(state: dict) -> dict:
             f"(we aim for at least {postings_needed(state | update)}); continuing with what we have, so treat the brief as directional."
         )
     return {**update, "notes": notes}
+
+
+MIN_DAYS_FOR_RECENCY = 15  # a window of 14 days or less says nothing about how recent hiring is
+
+
+def recency_note(state: dict) -> str | None:
+    """Why the posting dates can't be read as a finding, or None if they can."""
+    if state.get("postings_trimmed"):
+        return "Not reported: only the most recent postings were kept, so their dates don't show the hiring pace."
+    days = state["search_plan"].get("max_days_old")
+    if days is not None and days < MIN_DAYS_FOR_RECENCY:
+        return f"Not reported: the search covered only the last {days} days."
+    return None
 
 
 async def compute_market_stats(state: dict) -> dict:
@@ -379,7 +411,7 @@ async def compute_market_stats(state: dict) -> dict:
             "count": len(postings),
             "area": state.get("data_area"),
             "pay": None,  # filled in by merge_batch_results, after pay written in posting text is read
-            "recency": compute_recency(postings),
+            "recency": compute_recency(postings) | {"note": recency_note(state)},
             "top_employers": top_employers(postings),
         },
         "adzuna_market": {

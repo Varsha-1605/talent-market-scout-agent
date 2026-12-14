@@ -1,5 +1,6 @@
 """The last two nodes: decide_outlook (Python rule) and write_brief (facts -> draft -> checks -> assembly)."""
 
+import re
 import time
 from datetime import datetime, timezone
 
@@ -7,6 +8,7 @@ from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 
 from talent_scout import prompts, scoring
 from talent_scout.brief_facts import (
+    HISTOGRAM_NOTE,
     MIN_POSTINGS_FOR_RECOMMENDATION,
     allowed_numbers,
     build_facts,
@@ -14,6 +16,7 @@ from talent_scout.brief_facts import (
     data_limits,
     display_role,
     fallback_outlook_reason,
+    histogram_bracket,
     outlook_signals,
     recommend_job_title,
     recommend_lead_skills,
@@ -24,7 +27,7 @@ from talent_scout.brief_facts import (
 from talent_scout.llm import get_structured_model
 from talent_scout.models import BriefDraft, MarketBrief
 from talent_scout.nodes import postings_needed
-from talent_scout.scoring import confidence_for, lowest_confidence
+from talent_scout.scoring import cap_at_medium, confidence_for, lowest_confidence
 from talent_scout.wording import count_of, singular_basis
 
 OUTLOOK_RULE = (
@@ -34,6 +37,11 @@ OUTLOOK_RULE = (
 # A request detail the client named must appear in the insights; Python adds it if the model leaves it out.
 # (Seniority never goes to the model: Python writes it from a template, see seniority_sentence.)
 MUST_COVER_TOPICS = ("requested_work_mode",)
+# Insights on these use the fact's exact sentence, so its qualification can't be dropped or embellished.
+VERBATIM_TOPICS = ("requested_work_mode", "recency")
+# Claims our data can't support (short extracts, one job site); a draft using them is asked again.
+OVERCLAIM = re.compile(r"\b(comprehensive|exhaustive)\b", re.IGNORECASE)
+SIGNAL_NAMES = {"demand": "demand", "pay_spread": "pay spread"}
 # Added by Python to any insight using Adzuna's market-wide salary data that doesn't already say so.
 MARKET_PAY_CAVEAT = "Adzuna's market-wide salary data includes its own salary estimates."
 
@@ -41,14 +49,21 @@ MARKET_PAY_CAVEAT = "Adzuna's market-wide salary data includes its own salary es
 async def decide_outlook(state: dict) -> dict:
     """Exactly one hiring outlook, decided by the fixed rule in scoring.decide_outlook (the model only explains it).
 
-    Its confidence follows the number of postings analysed, with the same thresholds as the insights.
+    Its confidence follows the number of postings analysed, with the same thresholds as the insights,
+    and is at most Medium when a signal is unknown.
     """
     levels, signals = outlook_signals(state)
     label = scoring.decide_outlook(levels)
     analysed = state.get("postings_analysed", len(state["postings"]))
     confidence = confidence_for(analysed)
+    confidence_note = None
+    missing = [SIGNAL_NAMES[name] for name, level in levels.items() if level == "unknown"]
+    if missing:
+        confidence = cap_at_medium(confidence)
+        confidence_note = f"Missing signal: {' and '.join(missing)}, so confidence is at most Medium."
     return {
-        "outlook": {"label": label, "confidence": confidence, "postings": analysed, "signals": signals, "rule": OUTLOOK_RULE},
+        "outlook": {"label": label, "confidence": confidence, "confidence_note": confidence_note, "postings": analysed,
+                    "signals": signals, "rule": OUTLOOK_RULE},
         "notes": [
             f"Outlook: {label}, {confidence} confidence (demand {levels['demand']}, pay spread {levels['pay_spread']})."
         ],
@@ -98,6 +113,8 @@ def draft_problems(draft: BriefDraft, allowed: set[float], required: list[str]) 
     parts.update({f"insight {n}": insight.text for n, insight in enumerate(draft.insights, start=1)})
     parts.update({f"action point {n}": point.text for n, point in enumerate(draft.action_points, start=1)})
     problems = {name: check_numbers_in_text(text, allowed) for name, text in parts.items()}
+    for name, text in parts.items():
+        problems[name] += [f"claims '{word}'" for word in OVERCLAIM.findall(text)]
     missing = [value for value in required if value not in draft.outlook_reason]
     problems["outlook_reason"] += [f"does not cite {value}" for value in missing]
     return {name: bad for name, bad in problems.items() if bad}
@@ -111,9 +128,9 @@ def assemble_summary(model_summary: str, seniority: dict | None) -> str:
 
 
 def fallback_summary(facts: list[dict]) -> str:
-    """Python's own 2 sentences (demand, then pay), used if the model's summary fails the number check."""
+    """Python's own 2 sentences (demand, then pay), used if the model's summary fails the checks."""
     by_topic = {fact["topic"]: fact["statement"] for fact in facts}
-    return f"{by_topic.get('demand', by_topic['coverage'])} {by_topic['pay_disclosure']}"
+    return f"{by_topic.get('demand', 'Adzuna gave no market-wide count of open jobs.')} {by_topic['pay_disclosure']}"
 
 
 def seniority_insight(seniority: dict) -> dict:
@@ -159,14 +176,16 @@ async def write_brief(state: dict) -> dict:
     required = required_outlook_values(state)
     seniority = seniority_sentence(state)
 
-    low_outlook = outlook["confidence"] == "Low"  # Python writes that reason, so the model's isn't checked
+    # Python writes the reason when confidence is Low or a signal is unknown (the model can't compare an unknown
+    # value with a threshold), so the model's reason isn't checked then.
+    python_reason = outlook["confidence"] == "Low" or bool(outlook.get("confidence_note"))
 
     model = get_structured_model(BriefDraft)
     messages = [SystemMessage(prompts.WRITE_BRIEF), HumanMessage(brief_prompt_input(state, facts, recommendations))]
     draft: BriefDraft = await model.ainvoke(messages)
     notes = []
     problems = draft_problems(draft, allowed, required)
-    if low_outlook:
+    if python_reason:
         problems.pop("outlook_reason", None)
     if problems:
         listed = "; ".join(f"{part}: {', '.join(bad)}" for part, bad in problems.items())
@@ -180,7 +199,7 @@ async def write_brief(state: dict) -> dict:
         ]
         draft = await model.ainvoke(messages)
         problems = draft_problems(draft, allowed, required)
-        if low_outlook:
+        if python_reason:
             problems.pop("outlook_reason", None)
 
     action_points = []
@@ -208,7 +227,7 @@ async def write_brief(state: dict) -> dict:
             notes.append(f"Dropped an insight that cited no known fact: {insight.text}")
         elif used[0]["id"] in used_by_action_points:
             notes.append(f"Dropped an insight that repeats an action point's fact: {insight.text}")
-        elif used[0]["topic"] in MUST_COVER_TOPICS:
+        elif used[0]["topic"] in VERBATIM_TOPICS:
             insights.append(tagged(used[0]["statement"], [used[0]]))  # the fact's exact sentence, never a paraphrase
         else:
             text = insight.text
@@ -231,6 +250,8 @@ async def write_brief(state: dict) -> dict:
     reason = draft.outlook_reason
     if outlook["confidence"] == "Low":
         reason = low_confidence_reason(state)
+    elif python_reason:
+        reason = fallback_outlook_reason(state, outlook["label"])
     elif "outlook_reason" in problems:
         reason = fallback_outlook_reason(state, outlook["label"])
         notes.append("The outlook reason failed the checks twice, so Python wrote it from the signal values.")
@@ -241,7 +262,8 @@ async def write_brief(state: dict) -> dict:
     if band["note"]:
         notes.append(band["note"])
     run_time = time.time() - state["run_started_at"]
-    notes.append(f"Total run time: {run_time:.0f} seconds (includes time spent answering questions and reviewing the plan).")
+    processing_time = run_time - state.get("paused_seconds", 0.0)
+    notes.append(f"Processing time: {processing_time:.0f} seconds (waiting at the pauses is not counted).")
 
     brief = MarketBrief(
         role=display_role(state["role"]),
@@ -258,15 +280,28 @@ async def write_brief(state: dict) -> dict:
         insights=insights,
         fetched_postings={**state["market_stats"]["fetched_postings"], "skills": state.get("skill_counts", []),
                           "work_mode": state.get("work_mode_shares"), "seniority": state.get("seniority_shares")},
-        market_wide=state["market_stats"]["adzuna_market"],
+        market_wide=market_wide(state),
         exchange_rate=state["market_stats"]["exchange_rate"],
         data_limits=data_limits(state),
-        method=method(state, run_time),
+        method=method(state, processing_time),
         facts=facts,
         run_notes=run_notes(state, notes),
         run_time_seconds=round(run_time, 1),
+        processing_time_seconds=round(processing_time, 1),
     )
     return {"brief": brief.model_dump(), "notes": notes}
+
+
+def market_wide(state: dict) -> dict:
+    """Adzuna's numbers with what each covers, and the histogram's brackets in words (for the page)."""
+    market = dict(state["market_stats"]["adzuna_market"])
+    market["window_days"] = state["search_plan"]["max_days_old"]
+    histogram = market.get("salary_histogram")
+    if histogram:
+        buckets = histogram["buckets"]
+        labelled = [bucket | {"label": histogram_bracket(buckets, i, state["currency"])} for i, bucket in enumerate(buckets)]
+        market["salary_histogram"] = histogram | {"buckets": labelled, "note": HISTOGRAM_NOTE}
+    return market
 
 
 def few_postings_note(state: dict) -> str | None:
@@ -289,7 +324,7 @@ def data_area_note(state: dict) -> str | None:
     return f"There were too few postings in {asked}, so the search was widened: the data covers {state['data_area']}."
 
 
-def method(state: dict, run_time: float) -> dict:
+def method(state: dict, processing_time: float) -> dict:
     """The client-facing "How this brief was made": short and in plain words."""
     pay = state["market_stats"]["fetched_postings"]["pay"]
     plan = state["search_plan"]
@@ -299,7 +334,8 @@ def method(state: dict, run_time: float) -> dict:
             for question, answer in zip(state.get("clarifying_questions") or [], state.get("clarifying_answers") or [])
         ],
         "assumptions": state.get("assumptions", []),
-        "plan_edits": state.get("plan_edits") or [],
+        "plan_edits": state.get("plan_changes") or [],
+        "plan_edits_raw": state.get("plan_edits") or [],
         "titles_searched": plan["title_variants"],
         "days": plan["max_days_old"],
         "area_covered": state["data_area"],
@@ -311,7 +347,7 @@ def method(state: dict, run_time: float) -> dict:
             "adzuna_estimates_left_out": pay["excluded_predicted"],
         },
         "cache_used": bool(state["request"].get("use_cache", True)),
-        "run_time_seconds": round(run_time),
+        "processing_time_seconds": round(processing_time),
     }
 
 

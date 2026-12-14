@@ -180,11 +180,13 @@ async def run(args: argparse.Namespace, graph, store) -> None:
     (folder / "brief.json").write_text(json.dumps(brief, indent=2, ensure_ascii=False), encoding="utf-8")
     (folder / "brief.md").write_text(write_brief_markdown(brief), encoding="utf-8")
     (folder / "questions.md").write_text(write_questions_markdown(state), encoding="utf-8")
-    print(f"\nOutlook: {brief['outlook']['label']} | insights: {len(brief['insights'])} | run time: {brief['run_time_seconds']} s")
+    print(f"\nOutlook: {brief['outlook']['label']} | insights: {len(brief['insights'])} | processing time: {brief['processing_time_seconds']} s")
     print(f"Brief written to {folder}: brief.json, brief.md, questions.md")
 
 
 if __name__ == "__main__":
+    # Notes use "→" and "₹"; piped or redirected output on Windows would otherwise fail to encode them.
+    sys.stdout.reconfigure(encoding="utf-8")
     if sys.platform == "win32":
         # psycopg's async connections need a selector event loop; Windows defaults to the proactor loop.
         asyncio.run(main(), loop_factory=asyncio.SelectorEventLoop)
