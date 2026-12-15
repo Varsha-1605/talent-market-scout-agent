@@ -2,7 +2,7 @@
 
 **Turn a role and a location into an evidence-backed talent market brief you can hand to a client.**
 
-[Overview](#overview) · [Links](#links) · [Features](#features) · [Architecture](#architecture) · [Sample output](#sample-output) · [Getting started](#getting-started) · [How to run](#how-to-run) · [Requirements checklist](#requirements-checklist) · [Known limitations](#known-limitations) · [What's next](#whats-next)
+[Overview](#overview) · [Links](#links) · [Features](#features) · [Architecture](#architecture) · [Sample output](#sample-output) · [Getting started](#getting-started) · [How to run](#how-to-run) · [Deployment](#deployment) · [Requirements checklist](#requirements-checklist) · [Known limitations](#known-limitations) · [What's next](#whats-next)
 
 ## Overview
 
@@ -35,6 +35,7 @@ This agent is built for that CSM. Give it a role and a location. It asks for wha
 - **Remembers preferences:** currency, default location and seniority.
 - **Web page and command line:** both handle the two pauses.
 - **Survives restarts:** with Postgres, a paused run can be picked up later.
+- **Deploys itself:** every push to `main` is checked, built into a Docker image and released to AWS EC2.
 
 ## Architecture
 
@@ -72,6 +73,9 @@ The full graph and every state field are in [docs/architecture.md](docs/architec
 | HTTP | httpx |
 | Exchange rates | [Frankfurter](https://frankfurter.dev/) |
 | Tracing (optional) | LangSmith |
+| Packaging | Docker (two-stage build with uv), Docker Hub |
+| CI/CD | GitHub Actions |
+| Hosting | AWS EC2 with an Elastic IP, Docker Compose |
 | Tests and checks | pytest, ruff, mypy, bandit |
 
 ## Sample output
@@ -144,6 +148,25 @@ Open <http://127.0.0.1:8000>.
 
 **Tests:** `uv run pytest` (no keys needed; live tests are skipped by default).
 
+## Deployment
+
+The live app runs on AWS EC2. Every push to `main` starts [the workflow](.github/workflows/deploy.yml):
+
+1. **`checks`:** `ruff`, `ruff format --check`, `mypy`, `bandit` and `pytest`, using dummy keys. If any step fails, nothing is deployed.
+2. **`deploy`:** builds the Docker image and pushes it to Docker Hub with two tags, `latest` and the commit hash. It then copies [`docker-compose.prod.yml`](docker-compose.prod.yml) to the server over SSH, writes `.env` there, and runs `docker compose pull` and `up -d --wait`.
+
+| File | Purpose |
+|---|---|
+| `Dockerfile` | two-stage build from `uv.lock`, runs as a non-root user, health check on `/api/health` |
+| `.dockerignore` | keeps `.env`, tests, docs and samples out of the image |
+| `docker-compose.prod.yml` | one service, port 80 to 8000, a volume for the Adzuna and exchange-rate caches; no database container because Postgres is on Neon |
+
+**GitHub secrets:** `DOCKER_USERNAME`, `DOCKER_PASSWORD`, `EC2_HOST`, `EC2_USER`, `EC2_SSH_KEY`, and `ENV_FILE` (the whole production `.env`).
+
+**Server needs:** Docker with the Compose plugin, ports 22 and 80 open in the security group, and an Elastic IP so the address doesn't change.
+
+**Roll back:** every deploy is tagged with its commit hash, so you can run `APP_IMAGE=<user>/talent-market-scout-agent:<hash> docker compose -f docker-compose.prod.yml up -d` on the server.
+
 ## Requirements checklist
 
 | Level | Requirement | Status |
@@ -178,6 +201,7 @@ Open <http://127.0.0.1:8000>.
 - Matching by job title can let in odd ads or miss unusual titles.
 - The same job reposted under a new title counts twice.
 - The model's wording can overstate what a correct number shows.
+- The live app is served over plain HTTP on port 80, without HTTPS.
 
 The full list is in [docs/architecture.md](docs/architecture.md#known-limitations).
 
